@@ -40,9 +40,8 @@ export default function EditProfileScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.9,
+      allowsEditing: false,
+      quality: 1,
     });
     if (!result.canceled) setAvatarDraft(result.assets[0].uri);
   };

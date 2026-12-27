@@ -1,12 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthField, AuthFrame, useAuthStyles } from '../../src/components/auth/AuthFrame';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
-import { useSocialStore } from '../../src/store/useSocialStore';
-import { communityUsers } from '../../src/data/feed';
+import { available, register } from '../../src/services/api/auth.api';
 import { useColors } from '../../src/theme/tokens';
 
 export default function SignUpScreen() {
@@ -19,11 +18,28 @@ export default function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState('');
-  const editProfile = useSocialStore((state) => state.editProfile);
-  const usernameTaken = communityUsers.some(
-    (user) => user.handle.toLowerCase() === username.toLowerCase(),
-  );
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const [taken, setTaken] = useState('');
+  const usernameTaken = !!username && taken === username;
+  useEffect(() => {
+    if (!/^[a-zA-Z0-9._]{3,20}$/.test(username)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      available(username, controller.signal)
+        .then((ok) => {
+          if (!controller.signal.aborted) setTaken(ok ? '' : username);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setTaken('');
+        });
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [username]);
+  const submit = async () => {
+    if (busy) return;
     if (name.trim().length < 2) return setError('Enter your name (at least 2 characters).');
     if (!/^[a-zA-Z0-9._]{3,20}$/.test(username))
       return setError('Username must be 3–20 letters, numbers, dots, or underscores.');
@@ -32,8 +48,22 @@ export default function SignUpScreen() {
     if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
       return setError('Use at least 8 characters, including a letter and a number.');
     if (!accepted) return setError('Please accept the Terms and Privacy Policy to continue.');
-    editProfile(name.trim(), 'Happy to be here. 🌿', username.toLowerCase());
-    router.push('/(auth)/verify');
+    setBusy(true);
+    setError('');
+    try {
+      const { challenge } = await register({
+        name: name.trim(),
+        email: email.trim(),
+        username,
+        password,
+        accepted,
+      });
+      router.push({ pathname: '/(auth)/verify', params: { challenge } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to create your account.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top', 'bottom']}>
@@ -109,17 +139,34 @@ export default function SignUpScreen() {
                 />
                 <Text style={{ color: colors.secondary, fontSize: 10, flex: 1, lineHeight: 16 }}>
                   I agree to the{' '}
-                  <Text onPress={() => router.push('/terms')} style={authStyles.link}>
+                  <Text
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      router.push('/terms');
+                    }}
+                    style={authStyles.link}
+                  >
                     Terms
                   </Text>{' '}
                   and{' '}
-                  <Text onPress={() => router.push('/privacy')} style={authStyles.link}>
+                  <Text
+                    onPress={(event) => {
+                      event.stopPropagation();
+                      router.push('/privacy');
+                    }}
+                    style={authStyles.link}
+                  >
                     Privacy Policy
                   </Text>
                   .
                 </Text>
               </Pressable>
-              <PrimaryButton title="Create account" onPress={submit} style={{ marginTop: 12 }} />
+              <PrimaryButton
+                title={busy ? 'Creating account...' : 'Create account'}
+                disabled={busy}
+                onPress={submit}
+                style={{ marginTop: 12 }}
+              />
               <Text style={[authStyles.foot]}>
                 Already have an account?{' '}
                 <Text onPress={() => router.replace('/(auth)/sign-in')} style={authStyles.link}>

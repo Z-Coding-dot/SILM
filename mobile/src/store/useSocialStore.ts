@@ -17,7 +17,14 @@ export type SocialNotification = {
   postId?: string;
 };
 
-export type ChatMessage = { id: string; text: string; mine: boolean; time: string; image?: string };
+export type ChatMessage = {
+  id: string;
+  text: string;
+  mine: boolean;
+  time: string;
+  image?: string;
+  reelId?: string;
+};
 export type SocialPreferences = {
   pushNotifications: boolean;
   emailUpdates: boolean;
@@ -80,6 +87,8 @@ type SocialState = {
   likedStoryIds: string[];
   toggleStoryLike: (id: string) => void;
   repostedReelIds: string[];
+  repostedPostIds: string[];
+  togglePostRepost: (id: string) => void;
   likedCommentIds: string[];
   interestedPostIds: string[];
   hiddenPostIds: string[];
@@ -143,12 +152,11 @@ type SocialState = {
   setAvatar: (uri: string) => void;
   setPreference: (key: keyof SocialPreferences, value: boolean) => void;
   setAppearance: (value: SocialPreferences['appearance']) => void;
-  sendMessage: (userId: string, message: string) => void;
-  sendPhotoMessage: (userId: string, image: string) => void;
+  sendMessage: (userId: string, message: string, reelId?: string) => void;
+  sendPhotoMessage: (userId: string, image: string, reelId?: string) => void;
   markMessagesRead: (userId: string) => void;
   setOnboarded: () => void;
   setGuest: () => void;
-  setAuthenticated: () => void;
   signOut: () => void;
 };
 
@@ -161,6 +169,7 @@ export const useSocialStore = create<SocialState>()(
       dismissedReelIds: [],
       likedStoryIds: [],
       repostedReelIds: [],
+      repostedPostIds: [],
       likedCommentIds: [],
       interestedPostIds: [],
       hiddenPostIds: [],
@@ -208,6 +217,10 @@ export const useSocialStore = create<SocialState>()(
       hasOnboarded: false,
       isGuest: false,
       isAuthenticated: false,
+      togglePostRepost: (id) =>
+        set(({ repostedPostIds: ids }) => ({
+          repostedPostIds: ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids],
+        })),
       toggleRepost: (id) =>
         set(({ repostedReelIds: ids }) => ({
           repostedReelIds: ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids],
@@ -237,6 +250,7 @@ export const useSocialStore = create<SocialState>()(
             addedCommentCounts: counts,
             likedIds: state.likedIds.filter((x) => x !== id),
             savedIds: state.savedIds.filter((x) => x !== id),
+            repostedPostIds: state.repostedPostIds.filter((x) => x !== id),
             likedCommentIds: state.likedCommentIds.filter((x) => !x.startsWith('post:' + id + ':')),
           };
         }),
@@ -429,7 +443,7 @@ export const useSocialStore = create<SocialState>()(
         set((state) => ({ preferences: { ...state.preferences, [key]: value } })),
       setAppearance: (appearance) =>
         set((state) => ({ preferences: { ...state.preferences, appearance } })),
-      sendMessage: (userId, text) =>
+      sendMessage: (userId, text, reelId) =>
         set((state) => ({
           messages: {
             ...state.messages,
@@ -437,6 +451,7 @@ export const useSocialStore = create<SocialState>()(
               ...(state.messages[userId] ?? []),
               {
                 id: `message-${Date.now()}`,
+                reelId,
                 text,
                 mine: true,
                 time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -444,7 +459,7 @@ export const useSocialStore = create<SocialState>()(
             ],
           },
         })),
-      sendPhotoMessage: (userId, image) =>
+      sendPhotoMessage: (userId, image, reelId) =>
         set((state) => ({
           messages: {
             ...state.messages,
@@ -452,6 +467,7 @@ export const useSocialStore = create<SocialState>()(
               ...(state.messages[userId] ?? []),
               {
                 id: `photo-${Date.now()}`,
+                reelId,
                 text: 'Photo',
                 image,
                 mine: true,
@@ -464,13 +480,16 @@ export const useSocialStore = create<SocialState>()(
         set((state) => ({ unreadMessages: { ...state.unreadMessages, [userId]: 0 } })),
       setOnboarded: () => set({ hasOnboarded: true }),
       setGuest: () => set({ hasOnboarded: true, isGuest: true, isAuthenticated: false }),
-      setAuthenticated: () => set({ hasOnboarded: true, isGuest: false, isAuthenticated: true }),
-      signOut: () => set({ isGuest: false, isAuthenticated: false }),
+      signOut: () => set((state)=> state.isAuthenticated ? {
+        isGuest:false,isAuthenticated:false,displayName:'',username:'',bio:'',avatarUri:'',posts:[],stories:[],reels:[],messages:{},comments:{},notifications:[],reelComments:{},unreadMessages:{},preferences:{...state.preferences,privateAccount:false,showActivity:false,messageRequests:false,allowMentions:false,pushNotifications:false,emailUpdates:false}
+      } : { isGuest:false,isAuthenticated:false }),
     }),
     {
       name: 'koprik-local-state',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) =>
+      partialize: (state) => state.isAuthenticated ? ({
+        hasOnboarded:true,isGuest:false,preferences:{appearance:state.preferences.appearance}
+      } as SocialState) :
         ({
           posts: state.posts,
           stories: state.stories,
@@ -478,6 +497,7 @@ export const useSocialStore = create<SocialState>()(
           dismissedReelIds: state.dismissedReelIds,
           likedStoryIds: state.likedStoryIds,
           repostedReelIds: state.repostedReelIds,
+          repostedPostIds: state.repostedPostIds,
           likedCommentIds: state.likedCommentIds,
           interestedPostIds: state.interestedPostIds,
           hiddenPostIds: state.hiddenPostIds,
@@ -502,7 +522,7 @@ export const useSocialStore = create<SocialState>()(
           preferences: state.preferences,
           hasOnboarded: state.hasOnboarded,
           isGuest: state.isGuest,
-          isAuthenticated: state.isAuthenticated,
+
         }) as SocialState,
       merge: (persistedState, currentState) => {
         // A first launch has no stored snapshot to merge.
@@ -530,6 +550,7 @@ export const useSocialStore = create<SocialState>()(
         return {
           ...currentState,
           ...persisted,
+          isAuthenticated: false,
           posts: (Array.isArray(persisted.posts) ? persisted.posts : currentState.posts).map(
             (post) =>
               post.id === 'p1' && post.author.id !== 'you'

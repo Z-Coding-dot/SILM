@@ -1,4 +1,6 @@
 import { REEL_CAPTION_LIMIT } from '../types/reel';
+import { sharePost } from './sharePost';
+import { shareReel } from './reels/shareReel';
 import { useSocialStore } from '../store/useSocialStore';
 import { useState } from 'react';
 import {
@@ -8,7 +10,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -77,12 +78,7 @@ export function PostOptions(props: Props) {
     {
       icon: 'send',
       title: 'Share ' + kind,
-      run: () =>
-        Share.share({
-          message: reel
-            ? reel.caption + '\n' + reel.videoUri
-            : post.author.name + ': ' + post.caption,
-        }),
+      run: () => (reel ? shareReel(reel) : sharePost(post)),
     },
     {
       icon: 'user',

@@ -17,6 +17,9 @@ export type FeedPost = {
   time: string;
   likes: number;
   comments: number;
+  shares?: number;
+  saves?: number;
+  reposts?: number;
   audience?: 'Everyone' | 'Followers';
 };
 

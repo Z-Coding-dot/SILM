@@ -1,4 +1,6 @@
 import { tabBarOffset, useTabBarScrollHandler } from '../navigation/scrollVisibility';
+import { RepostButton } from '../RepostButton';
+import { shareReel } from './shareReel';
 import { PostOptions } from '../PostOptions';
 import { ReelControls } from './ReelControls';
 import { CommentHeart } from '../CommentHeart';
@@ -13,7 +15,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -24,7 +25,7 @@ import { useEvent } from 'expo';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, useNavigation } from 'expo-router';
 import { tabBarHeight, tabBarBottom } from '../navigation/metrics';
 import * as Haptics from 'expo-haptics';
 import { PlaybackProgress } from '../PlaybackProgress';
@@ -43,6 +44,8 @@ import { useSocialStore } from '../../store/useSocialStore';
 import type { CommunityReel } from '../../types/reel';
 import { useColors, createThemedStyles } from '../../theme/tokens';
 import { Avatar } from '../Avatar';
+
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 function setRate(player: import('expo-video').VideoPlayer, rate: number) {
   player.playbackRate = rate;
@@ -117,6 +120,7 @@ function ReelSlide({
   const playbackError = status === 'error';
   const reposted = useSocialStore((s) => s.repostedReelIds.includes(reel.id));
   const repost = useSocialStore((s) => s.toggleRepost);
+  const likes = reel.likes + Number(liked);
   const likeScale = useSharedValue(1);
   const paused = useSharedValue(false);
   const [hint, setHint] = useState('');
@@ -250,6 +254,14 @@ function ReelSlide({
           <Feather name="play" size={32} color="#FFFFFF" />
         </View>
       )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={muted ? 'Unmute reels' : 'Mute reels'}
+        onPress={onToggleMute}
+        style={[styles.glassButton, styles.soundButton]}
+      >
+        <Feather name={muted ? 'volume-x' : 'volume-2'} color="#FFF" size={17} />
+      </Pressable>
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.overlay}>
         <Animated.View style={[styles.topBar, inTab && headerMotion]}>
           <Pressable
@@ -260,13 +272,7 @@ function ReelSlide({
             <Feather name={inTab ? 'search' : 'arrow-left'} color="#FFF" size={20} />
           </Pressable>
           <Text style={styles.topTitle}>Reels</Text>
-          <Pressable
-            accessibilityLabel={muted ? 'Unmute reels' : 'Mute reels'}
-            onPress={onToggleMute}
-            style={styles.glassButton}
-          >
-            <Feather name={muted ? 'volume-x' : 'volume-2'} color="#FFF" size={17} />
-          </Pressable>
+          <View style={{ width: 38 }} />
         </Animated.View>
         <Animated.View
           style={[styles.bottomContent, inTab && lowerMotion, { paddingBottom: bottom + 17 }]}
@@ -285,10 +291,14 @@ function ReelSlide({
                 router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } })
               }
             >
-              <Text numberOfLines={1} style={styles.username}>
+              <Text numberOfLines={1} style={[styles.username, { flexShrink: 1 }]}>
                 @{reel.creator.handle}
-                {reel.creator.verified ? '  ✓' : ''}
               </Text>
+              {reel.creator.verified && (
+                <View style={styles.verified} accessible accessibilityLabel="Verified account">
+                  <Feather name="check" size={10} color="#FFF" />
+                </View>
+              )}
             </Pressable>
             {reel.creator.id !== 'you' && (
               <Pressable onPress={onFollow} style={styles.follow}>
@@ -351,9 +361,10 @@ function ReelSlide({
           ]}
         >
           <Pressable
-            style={styles.action}
+            style={[styles.action, styles.countedAction]}
             accessibilityRole="button"
             accessibilityLabel={liked ? 'Unlike Reel' : 'Like Reel'}
+            accessibilityValue={{ text: String(likes) }}
             onPress={() => {
               onLike();
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -372,18 +383,15 @@ function ReelSlide({
                 color={liked ? '#FF3040' : '#FFF'}
               />
             </Animated.View>
+            <Text style={styles.actionCount}>{compact.format(likes)}</Text>
           </Pressable>
           <Action
             icon="message-circle"
-            label={`Comments, ${reel.comments + newCommentCount}`}
+            label="Comments"
+            count={reel.comments + newCommentCount}
             onPress={() => setSheetOpen(true)}
           />
-          <Action
-            icon="repeat"
-            active={reposted}
-            label={reposted ? 'Reposted' : 'Repost'}
-            onPress={() => repost(reel.id)}
-          />
+          <RepostButton video active={reposted} onPress={() => repost(reel.id)} />
           {reel.creator.id !== 'you' && (
             <Action
               icon="corner-up-left"
@@ -399,9 +407,16 @@ function ReelSlide({
           <Action
             icon="send"
             label="Share"
-            onPress={() => Share.share({ message: `${reel.caption}\n${reel.videoUri}` })}
+            count={reel.shares ?? 0}
+            onPress={() => shareReel(reel)}
           />
-          <Action icon="bookmark" label="Save" active={saved} onPress={onSave} />
+          <Action
+            icon="bookmark"
+            label={saved ? 'Remove bookmark' : 'Save'}
+            active={saved}
+            count={(reel.saves ?? 0) + Number(saved)}
+            onPress={onSave}
+          />
           <Pressable
             style={styles.action}
             accessibilityLabel="More reel options"
@@ -496,6 +511,7 @@ function ReelSlide({
 }
 
 function Action({
+  count,
   icon,
   label,
   active,
@@ -504,6 +520,7 @@ function Action({
   icon: keyof typeof Feather.glyphMap;
   label: string;
   active?: boolean;
+  count?: number;
   onPress: () => void;
 }) {
   const styles = useStyles();
@@ -511,15 +528,16 @@ function Action({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={icon === 'corner-up-left' ? 'Reply privately' : label}
-      style={styles.action}
+      accessibilityValue={count == null ? undefined : { text: String(count) }}
+      style={[styles.action, count != null && styles.countedAction]}
       onPress={onPress}
     >
-      <Feather
-        name={icon}
-        size={23}
-        color={active ? '#FF6074' : '#FFF'}
-        fill={active && icon === 'heart' ? '#FF6074' : 'transparent'}
-      />
+      {icon === 'bookmark' ? (
+        <Ionicons name={active ? 'bookmark' : 'bookmark-outline'} size={24} color="#FFF" />
+      ) : (
+        <Feather name={icon} size={23} color="#FFF" />
+      )}
+      {count != null && <Text style={styles.actionCount}>{compact.format(count)}</Text>}
     </Pressable>
   );
 }
@@ -543,8 +561,12 @@ export function ReelsScreen({ initialId, inTab = false }: { initialId?: string; 
       reels.findIndex((item) => item.id === initialId),
     ),
   );
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
   const focused = useIsFocused();
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (inTab) return navigation.addListener('blur', () => setMuted(false));
+  }, [navigation, inTab]);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const [viewportHeight, setViewportHeight] = useState(0);
   const height = Math.max(1, viewportHeight);
@@ -725,6 +747,7 @@ const useStyles = createThemedStyles((colors) => ({
   loader: { position: 'absolute', top: '50%', alignSelf: 'center' },
   error: { position: 'absolute', top: '48%', alignSelf: 'center', alignItems: 'center', gap: 7 },
   errorText: { color: '#FFF', fontSize: 12 },
+  soundButton: { position: 'absolute', top: '48%', alignSelf: 'center', marginTop: -50 },
   playGlyph: {
     position: 'absolute',
     top: '48%',
@@ -745,7 +768,15 @@ const useStyles = createThemedStyles((colors) => ({
     paddingRight: 6,
   },
   creatorRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
-  creatorInfo: { flex: 1 },
+  creatorInfo: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  verified: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   username: { color: '#FFF', fontSize: 13, fontWeight: '700' },
   caption: { color: '#FFF', fontSize: 12, lineHeight: 17 },
   description: {
@@ -766,6 +797,11 @@ const useStyles = createThemedStyles((colors) => ({
   progressTrack: { position: 'absolute', left: 12, right: 12, flexDirection: 'row' },
   actions: { position: 'absolute', right: 13, alignItems: 'center', gap: 0 },
   action: { width: 48, height: 44, justifyContent: 'center', alignItems: 'center' },
+  countedAction: { height: 54, gap: 2 },
+  actionCount: {
+    color: '#FFF', fontSize: 12, fontWeight: '700', textShadowColor: '#0009',
+    textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  },
   sound: {
     position: 'absolute',
     right: 2,

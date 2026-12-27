@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Events;
+
+use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
+
+class NotificationCreated implements ShouldBroadcast, ShouldDispatchAfterCommit
+{
+    public function __construct(private string $recipient, public string $id) {}
+
+    public function broadcastOn(): array
+    {
+        return [new PrivateChannel('users.'.$this->recipient)];
+    }
+
+    public function broadcastAs(): string
+    {
+        return 'notification.created';
+    }
+
+    public function broadcastWith(): array
+    {
+        return ['id' => $this->id];
+    }
+}

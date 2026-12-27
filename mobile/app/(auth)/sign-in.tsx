@@ -5,7 +5,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthField, AuthFrame, useAuthStyles } from '../../src/components/auth/AuthFrame';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { login } from '../../src/services/api/auth.api';
+import { activateAccount } from '../../src/services/api/session';
 import { useColors, createThemedStyles } from '../../src/theme/tokens';
 
 export default function SignInScreen() {
@@ -16,14 +17,28 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const setAuthenticated = useSocialStore((state) => state.setAuthenticated);
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim()) || password.length < 8) {
       setError('Enter a valid email and a password of at least 8 characters.');
       return;
     }
-    setAuthenticated();
-    router.replace('/(tabs)');
+    setBusy(true);
+    setError('');
+    try {
+      const result = await login(identifier.trim(), password);
+      if ('challenge' in result) {
+        router.push({ pathname: '/(auth)/verify', params: { challenge: result.challenge } });
+      } else {
+        activateAccount(result);
+        router.replace('/(tabs)');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to sign in.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -75,7 +90,12 @@ export default function SignInScreen() {
               >
                 <Text style={authStyles.link}>Forgot password?</Text>
               </Pressable>
-              <PrimaryButton title="Sign in" onPress={submit} style={{ marginTop: 5 }} />
+              <PrimaryButton
+                disabled={busy}
+                title={busy ? 'Signing in...' : 'Sign in'}
+                onPress={submit}
+                style={{ marginTop: 5 }}
+              />
               <View style={authStyles.divider} />
               <Text style={authStyles.foot}>
                 New to SILM?{' '}

@@ -1,4 +1,5 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { onInvalidSession } from '../src/services/api/client';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { useEffect } from 'react';
 import { Appearance, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -17,6 +18,16 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
+  useEffect(
+    () =>
+      onInvalidSession(() => {
+        const store = useSocialStore.getState();
+        if (!store.isAuthenticated) return;
+        store.signOut();
+        router.replace('/(auth)/sign-in');
+      }),
+    [],
+  );
   const colorScheme = useColorScheme();
   const appearance = useSocialStore((state) => state.preferences.appearance);
   useEffect(() => {

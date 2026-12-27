@@ -1,3 +1,4 @@
+import { forgotPassword } from '../../src/services/api/auth.api';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
@@ -11,12 +12,26 @@ export default function ForgotPasswordScreen() {
   const authStyles = useAuthStyles();
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
     if (!contact.trim()) {
       setError('Enter the phone number or email on your account.');
       return;
     }
-    router.push('/(auth)/verify');
+    const value = contact.includes('@') ? contact.trim() : contact.replace(/[()\s-]/g, '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/^\+[1-9][0-9]{7,14}$/.test(value))
+      return setError('Enter your email or verified phone with country code.');
+    setBusy(true);
+    setError('');
+    try {
+      const { challenge } = await forgotPassword(value);
+      router.push({ pathname: '/(auth)/verify', params: { challenge } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to request a code.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top', 'bottom']}>
@@ -27,7 +42,7 @@ export default function ForgotPasswordScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
           <AuthFrame
             title="Find your way back"
-            subtitle="Enter your phone or email and we’ll help you reset your password."
+            subtitle="Enter your email or verified phone with country code. We send the code by email."
           >
             <Text
               style={{
@@ -49,7 +64,12 @@ export default function ForgotPasswordScreen() {
               keyboardType="email-address"
             />
             {error ? <Text style={authStyles.error}>{error}</Text> : null}
-            <PrimaryButton title="Continue" onPress={submit} style={{ marginTop: 21 }} />
+            <PrimaryButton
+              title={busy ? 'Sending...' : 'Continue'}
+              disabled={busy}
+              onPress={submit}
+              style={{ marginTop: 21 }}
+            />
             <Text
               style={{
                 color: colors.muted,
@@ -59,7 +79,7 @@ export default function ForgotPasswordScreen() {
                 marginTop: 17,
               }}
             >
-              This preview uses local mock interactions. No message will be sent.
+              If the details match, check the email linked to your account.
             </Text>
           </AuthFrame>
         </ScrollView>

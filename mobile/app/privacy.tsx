@@ -76,7 +76,8 @@ export default function PrivacyScreen() {
           />
         </View>
         <Text style={styles.note}>
-          SILM is a local frontend preview. Privacy settings do not sync to a server yet.
+          Account details are sent to the configured SILM server for registration and sign-in. This
+          screen’s privacy switches still apply only to the local preview.
         </Text>
       </ScrollView>
     </SafeAreaView>
