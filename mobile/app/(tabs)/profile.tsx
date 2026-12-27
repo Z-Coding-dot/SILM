@@ -20,11 +20,16 @@ export default function ProfileScreen() {
   const followedIds = useSocialStore((state) => state.followedIds);
   const username = useSocialStore((state) => state.username);
   const repostIds = useSocialStore((s) => s.repostedReelIds);
+  const repostedPostIds = useSocialStore((s) => s.repostedPostIds);
   const reels = useSocialStore((s) => s.reels);
   const reposts = reels.filter((r) => repostIds.includes(r.id));
   const ownPosts = posts.filter((post) => post.author.id === 'you');
   const shownPosts =
-    tab === 'Saved' ? posts.filter((post) => savedIds.includes(post.id)) : ownPosts;
+    tab === 'Saved'
+      ? posts.filter((post) => savedIds.includes(post.id))
+      : tab === 'Reposts'
+        ? posts.filter((post) => repostedPostIds.includes(post.id))
+        : ownPosts;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -105,11 +110,11 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        {tab === 'Reposts' ? (
+        {shownPosts.length || (tab === 'Reposts' && reposts.length) ? (
           <View style={styles.grid}>
-            {reposts.map((reel) => (
+            {tab === 'Reposts' && reposts.map((reel) => (
               <Pressable
-                key={reel.id}
+                key={'reel-' + reel.id}
                 accessibilityLabel={'Play repost by ' + reel.creator.name}
                 style={styles.gridItem}
                 onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
@@ -124,12 +129,6 @@ export default function ProfileScreen() {
                 </View>
               </Pressable>
             ))}
-            {!reposts.length && (
-              <Text style={styles.emptyText}>Reels you repost will appear here.</Text>
-            )}
-          </View>
-        ) : shownPosts.length ? (
-          <View style={styles.grid}>
             {shownPosts.map((post) => (
               <Pressable
                 key={post.id}
@@ -144,6 +143,8 @@ export default function ProfileScreen() {
               </Pressable>
             ))}
           </View>
+        ) : tab === 'Reposts' ? (
+          <Text style={styles.emptyText}>Posts and reels you repost will appear here.</Text>
         ) : (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>

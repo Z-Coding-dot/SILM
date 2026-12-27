@@ -1,3 +1,5 @@
+import { sharePost } from '../../src/components/sharePost';
+import { RepostButton } from '../../src/components/RepostButton';
 import { PostCaption } from '../../src/components/PostCaption';
 import { CommentHeart } from '../../src/components/CommentHeart';
 import { PostOptions } from '../../src/components/PostOptions';
@@ -7,7 +9,6 @@ import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { router, useIsFocused } from 'expo-router';
 import {
-  Share,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -140,6 +141,8 @@ function Story({
   );
 }
 
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
 function Post({
   post,
   liked,
@@ -165,6 +168,12 @@ function Post({
 }) {
   const colors = useColors();
   const styles = useStyles();
+  const reposted = useSocialStore((s) => s.repostedPostIds.includes(post.id));
+  const likes = post.likes + Number(liked);
+  const totalComments = post.comments + comments;
+  const reposts = (post.reposts ?? 0) + Number(reposted);
+  const saves = (post.saves ?? 0) + Number(saved);
+  const togglePostRepost = useSocialStore((s) => s.togglePostRepost);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
@@ -265,27 +274,37 @@ function Post({
             accessibilityLabel={liked ? 'Unlike post' : 'Like post'}
             style={styles.actionButton}
           >
-            <Animated.View style={likeStyle}>
+            <Animated.View style={[styles.actionIcon, likeStyle]}>
               <Ionicons
                 name={liked ? 'heart' : 'heart-outline'}
                 size={22}
                 color={liked ? '#ff3855' : colors.ink}
               />
             </Animated.View>
+            <Text style={styles.actionCount}>{compact.format(likes)}</Text>
           </Pressable>
           <Pressable
             onPress={() => setCommentsOpen((open) => !open)}
             accessibilityLabel="Comments"
             style={styles.actionButton}
           >
-            <Feather name="message-circle" size={20} color={colors.ink} />
+            <View style={styles.actionIcon}>
+              <Feather name="message-circle" size={20} color={colors.ink} />
+            </View>
+            <Text style={styles.actionCount}>{compact.format(totalComments)}</Text>
           </Pressable>
+          <RepostButton active={reposted} onPress={() => togglePostRepost(post.id)}>
+            <Text style={styles.actionCount}>{compact.format(reposts)}</Text>
+          </RepostButton>
           <Pressable
-            onPress={() => Share.share({ message: `${post.author.name}: ${post.caption}` })}
+            onPress={() => sharePost(post)}
             accessibilityLabel="Share post"
             style={styles.actionButton}
           >
-            <Feather name="send" size={19} color={colors.ink} />
+            <View style={styles.actionIcon}>
+              <Feather name="send" size={19} color={colors.ink} />
+            </View>
+            <Text style={styles.actionCount}>{compact.format(post.shares ?? 0)}</Text>
           </Pressable>
         </View>
         <Pressable
@@ -294,19 +313,20 @@ function Post({
           accessibilityLabel={saved ? 'Remove bookmark' : 'Bookmark post'}
           style={styles.actionButton}
         >
-          <Feather
-            name="bookmark"
-            size={19}
-            color={saved ? colors.brand : colors.ink}
-            fill={saved ? colors.brand : 'transparent'}
-          />
+          <View style={styles.actionIcon}>
+            <Ionicons
+              name={saved ? 'bookmark' : 'bookmark-outline'}
+              size={20}
+              color={saved ? colors.activePostIcon : colors.ink}
+            />
+          </View>
+          <Text style={styles.actionCount}>{compact.format(saves)}</Text>
         </Pressable>
       </View>
-      <Text style={styles.likeCount}>{post.likes + (liked ? 1 : 0)} likes</Text>
       <PostCaption post={post} style={styles.caption} />
       <Pressable onPress={() => setCommentsOpen((open) => !open)}>
         <Text style={styles.commentLink}>
-          {commentsOpen ? 'Hide comments' : `View all ${post.comments + comments} comments`}
+          {commentsOpen ? 'Hide comments' : `View all ${totalComments} comments`}
         </Text>
       </Pressable>
       {commentsOpen && (
@@ -795,8 +815,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingTop: 8,
   },
   actionGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  actionButton: { minWidth: 35, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
-  likeCount: { color: colors.ink, fontSize: 11, fontWeight: '600', marginTop: 1 },
+  actionButton: { minWidth: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+  actionIcon: { height: 26, justifyContent: 'center' },
+  actionCount: { color: colors.ink, fontSize: 11, fontWeight: '600', marginTop: 1 },
   caption: { color: colors.secondary, fontSize: 11, lineHeight: 16, marginTop: 5 },
   commentLink: { color: colors.muted, fontSize: 10, marginTop: 4 },
   commentEntry: {

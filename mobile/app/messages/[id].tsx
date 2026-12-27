@@ -6,12 +6,14 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import {
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +23,47 @@ import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
 const EMPTY_MESSAGES: ReturnType<typeof useSocialStore.getState>['messages'][string] = [];
+
+function ChatPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
+  const { width } = useWindowDimensions();
+  const [ratio, setRatio] = useState(1);
+  const photoWidth = Math.min(230, width * 0.62, 340 * ratio);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="View full photo" onPress={onOpen}>
+      <Image
+        source={{ uri }}
+        contentFit="contain"
+        style={{ width: photoWidth, height: photoWidth / ratio }}
+        onLoad={({ source }) => {
+          if (source.width && source.height) setRatio(source.width / source.height);
+        }}
+      />
+    </Pressable>
+  );
+}
+
+function ReelAttachment({ id }: { id: string }) {
+  const reel = useSocialStore((s) => s.reels.find((item) => item.id === id));
+  if (!reel) return <Text style={{ color: '#FFF' }}>Reel unavailable</Text>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={'Play reel by ' + reel.creator.name}
+      onPress={() => router.push({ pathname: '/reels/[id]', params: { id } })}
+      style={{ width: 174, marginBottom: 6, borderRadius: 10, overflow: 'hidden' }}
+    >
+      <Image source={{ uri: reel.thumbnailUri }} style={{ height: 128 }} contentFit="cover" />
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
+        ]}
+      >
+        <Feather name="play" color="#FFF" size={28} />
+      </View>
+    </Pressable>
+  );
+}
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -33,14 +76,18 @@ export default function ChatScreen() {
     reelId?: string;
   }>();
   const [replying, setReplying] = useState(Boolean(postId || reelId));
-  const caption = useSocialStore((s) =>
-    postId
-      ? s.posts.find((p) => p.id === postId && p.author.id === id)?.caption
-      : s.reels.find((r) => r.id === reelId && r.creator.id === id)?.caption,
+  const postCaption = useSocialStore((s) =>
+    s.posts.find((p) => p.id === postId && p.author.id === id)?.caption,
   );
-  const context = replying && caption ? (postId ? 'Post: ' : 'Reel: ') + caption.slice(0, 120) : '';
+  const reel = useSocialStore((s) =>
+    replying && !postId ? s.reels.find((r) => r.id === reelId && r.creator.id === id) : undefined,
+  );
+  const context = reel
+    ? 'Reel: ' + (reel.caption || reel.creator.name).slice(0, 120)
+    : replying && postCaption ? 'Post: ' + postCaption.slice(0, 120) : '';
   const person = communityUsers.find((user) => user.id === id);
   const [draft, setDraft] = useState('');
+  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
   const messages = useSocialStore((state) => state.messages[id] ?? EMPTY_MESSAGES);
   const sendMessage = useSocialStore((state) => state.sendMessage);
   const sendPhotoMessage = useSocialStore((state) => state.sendPhotoMessage);
@@ -52,7 +99,7 @@ export default function ChatScreen() {
   const send = () => {
     const content = draft.trim();
     if (!content) return;
-    sendMessage(id, context ? context + '\n' + content : content);
+    sendMessage(id, postId && context ? context + '\n' + content : content, reel?.id);
     setReplying(false);
     setDraft('');
   };
@@ -67,11 +114,13 @@ export default function ChatScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.85,
+      allowsEditing: false,
+      quality: 1,
     });
-    if (!result.canceled) sendPhotoMessage(id, result.assets[0].uri);
+    if (!result.canceled) {
+      sendPhotoMessage(id, result.assets[0].uri, reel?.id);
+      setReplying(false);
+    }
   };
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -124,13 +173,9 @@ export default function ChatScreen() {
           {messages.map((message) => (
             <View key={message.id} style={[styles.bubbleWrap, message.mine && styles.mineWrap]}>
               <View style={[styles.bubble, message.mine ? styles.mineBubble : styles.theirBubble]}>
+                {message.reelId && <ReelAttachment id={message.reelId} />}
                 {message.image ? (
-                  <Image
-                    source={{ uri: message.image }}
-                    contentFit="cover"
-                    transition={160}
-                    style={{ width: 210, height: 160, borderRadius: 12 }}
-                  />
+                  <ChatPhoto uri={message.image} onOpen={() => setOpenPhoto(message.image ?? null)} />
                 ) : (
                   <Text style={[styles.bubbleText, message.mine && { color: '#FFFFFF' }]}>
                     {message.text}
@@ -151,7 +196,16 @@ export default function ChatScreen() {
               gap: 10,
             }}
           >
-            <Feather name="corner-up-left" size={16} color={colors.brandDeep} />
+            {reel ? (
+              <Pressable
+                accessibilityLabel="Play original reel"
+                onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
+              >
+                <Image source={{ uri: reel.thumbnailUri }} style={{ width: 36, height: 48, borderRadius: 6 }} />
+              </Pressable>
+            ) : (
+              <Feather name="corner-up-left" size={16} color={colors.brandDeep} />
+            )}
             <Text numberOfLines={2} style={{ flex: 1, color: colors.ink, fontSize: 12 }}>
               {context}
             </Text>
@@ -190,6 +244,21 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      <Modal visible={!!openPhoto} animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close photo"
+            onPress={() => setOpenPhoto(null)}
+            style={{ alignSelf: 'flex-end', padding: 14 }}
+          >
+            <Feather name="x" color="#FFF" size={24} />
+          </Pressable>
+          {openPhoto && (
+            <Image source={{ uri: openPhoto }} style={{ flex: 1 }} contentFit="contain" />
+          )}
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }

@@ -11,6 +11,7 @@ function palette(dark: boolean) {
     coolSoft: dark ? '#202D31' : '#E8EEF0',
     errorSoft: dark ? '#392522' : '#F7EDEA',
     ink: dark ? '#F0F5F1' : '#17231E',
+    activePostIcon: dark ? '#FFFFFF' : '#17231E',
     secondary: dark ? '#B5C1B8' : '#63736A',
     muted: dark ? '#829087' : '#94A098',
     canvas: dark ? '#0D1511' : '#F7F8F5',

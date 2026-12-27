@@ -1,3 +1,4 @@
+import { logout as revokeSession } from '../src/services/api/auth.api';
 import { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -46,7 +47,13 @@ export default function SettingsScreen() {
   const preferences = useSocialStore((state) => state.preferences);
   const setPreference = useSocialStore((state) => state.setPreference);
   const setAppearance = useSocialStore((state) => state.setAppearance);
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await revokeSession();
+    } catch {
+      Alert.alert('Unable to sign out', 'Check your connection and try again.');
+      return;
+    }
     signOut();
     setLogoutOpen(false);
     router.replace('/(auth)/sign-in');

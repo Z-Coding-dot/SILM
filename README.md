@@ -42,3 +42,7 @@ The supplied `mobile/assets/images/logo/Silm-*.png` files are kept intact and us
 ## Stack
 
 Expo, React Native, TypeScript, Expo Router, Expo Image, Expo Video, React Native Reanimated, Gesture Handler, Zustand, and AsyncStorage.
+
+## Laravel backend in progress
+
+Start with the [screen inventory](docs/backend-integration-inventory.md), [architecture](docs/backend-architecture.md), [schema](docs/database-schema.md), [API](docs/api-documentation.md) and [setup instructions](docs/deployment.md). The Expo preview still runs independently. No screen has passed the end-to-end integration gate.

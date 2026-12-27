@@ -11,10 +11,10 @@ export default function TermsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>SILM preview terms</Text>
         <Text style={styles.copy}>
-          SILM is currently a local frontend preview. Account creation, posts, messages, and social
-          actions are stored on this device and are not sent to a server. Use respectful language,
-          share only content you have permission to use, and do not rely on this preview for private
-          or secure communication.
+          SILM sends account registration, sign-in and recovery information to the configured
+          server. Other features are still being connected and may store data on this device. Use
+          respectful language, share only content you have permission to use, and do not rely on
+          this preview for private or secure communication.
         </Text>
         <Text style={styles.copy}>
           These preview terms describe the current experience and do not replace the final service

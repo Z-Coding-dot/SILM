@@ -1,0 +1,51 @@
+﻿# SILM API development reference
+
+[OpenAPI JSON](openapi.json) is generated from Laravel routes. From backend run php artisan scramble:export --path=../docs/openapi.json. Local interactive documentation is at /docs/api. All paths below are relative to /api/v1. Send Accept application/json and a bearer token on protected routes.
+
+|Method and path|Behavior|
+|---|---|
+|GET /health|HTTP liveness only|
+|GET /users/availability?username=...|Returns data.available|
+|POST /auth/register|Send name, username, email, password and accepted=true. Returns 201 with data.challenge|
+|POST /auth/login|Send email and password. Verified accounts receive data.user, token and expires_at for 30 days. Unverified accounts receive 202 with a challenge|
+|POST /auth/forgot-password|Email in contact. Returns 202 and opaque challenge. SMS unavailable|
+|POST /auth/resend|Send challenge and replace it with returned challenge|
+|POST /auth/verify|Send challenge and six-digit code string. Ten-minute window and five attempts. Returns verified or a five-minute reset grant|
+|POST /auth/reset-password|Send grant, password and password_confirmation. Success revokes tokens and sessions|
+|POST /auth/{provider}/nonce|google or apple. Send returned nonce through provider and return the identical claim within five minutes|
+|POST /auth/{provider}|Send nonce and identity_token. First registration also requires name, username and accepted=true. Matching email alone cannot link an account|
+|POST /auth/{provider}/link|Bearer token plus nonce and identity_token. Returns 204|
+|POST /auth/logout|Revokes current bearer token|
+|GET, PATCH /me|Bearer required. Update name, username, bio, location or avatar_id. Avatar URL expires in five minutes|
+|DELETE /me|Bearer, password and confirm=true. Soft deletion only. Provider-only users need a password reset first|
+|GET, PATCH /me/preferences|Bearer required. See inventory for six switches. Values persist, downstream delivery and privacy enforcement are incomplete|
+|POST /media|Bearer multipart purpose=avatar and file, JPEG/PNG/WebP up to 5 MiB and 4096 pixels per side. Returns owned media ID for PATCH /me|
+
+Expect 401 for invalid credentials on protected routes, 422 for invalid fields, 409 for linking conflicts, 429 on throttle and 503 for unconfigured providers. Check generated schemas against feature tests before generating client code. Other routes in the integration inventory are proposals.
+
+## Social and delivery APIs
+
+All IDs below are UUIDs. Send fresh client_id values for new posts, stories, reels, comments, shares and messages. Retain the same client_id when retrying the same creation. Never use array positions as content IDs.
+
+|Paths|Contract|
+|---|---|
+|GET /users/{id}, /users/{id}/followers and /users/{id}/following|Public summary and visibility metadata. Connection lists require an allowed account|
+|PUT or DELETE /users/{id}/follow or /block|Create or remove a directed relationship. A private follow starts pending. Blocking clears follows in both directions|
+|GET /me/blocks and /me/follow-requests|Paged accounts. PUT or DELETE /me/follow-requests/{id} accepts or rejects an incoming request|
+|POST /media|Multipart image purpose avatar, post, cover, story or chat. DELETE /media/{id} queues removal of unattached owned files|
+|POST /media/videos|Multipart MP4 or MOV, purpose reel or story_video. Returns 202. GET /media/{id} returns owner-only pending, failed, rejected or ready state. Only ready media can be published|
+|GET /feed, /users/{id}/posts, /me/posts, /me/bookmarks, /me/reposts|Post pages. Feed filter is for-you or following. Use the cursor from the last page|
+|POST /posts or /reels|Caption, place, audience and client_id. Post accepts ordered media_ids and photo_ratio. Reel requires video_id, with optional cover_id and audio_title|
+|GET, PATCH, DELETE /posts/{id} or /reels/{id}|Visible detail, owner edit or soft delete. GET /reels lists playable clips. POST /reels/{id}/views takes watched_ms. GET /me/bookmarks/reels and /me/reposts/reels return separate clip pages|
+|Under /posts/{id} and /reels/{id}|GET likes. PUT or DELETE like, bookmark, repost and interest. Interest takes value more or less. POST shares takes client_id. GET or POST comments with body, client_id and optional parent_id|
+|/comments/{id} or /reel-comments/{id}|PATCH body, DELETE own comment, PUT or DELETE /like|
+|POST /reports|target_type user, post, reel or story, target_id and optional reason|
+|GET /stories, /users/{id}/stories and /stories/{id}|Visible active items. POST /stories takes media_id, caption, place, audience and client_id. DELETE owner item, PUT view, PUT or DELETE like, POST replies with body and client_id|
+|GET or POST /conversations|Filter with q or resolve by peer_id. GET /conversations/unread returns total unread|
+|Under /conversations/{id}|GET messages or messages/{id}. POST messages with client_id, body or attachment_id, optional post_id or reel_id. PUT read with message_id, PUT archive and POST typing with boolean typing|
+|POST /broadcasting/auth|Bearer, socket_id and channel_name. Subscribe to private-conversations.{id}, private-users.{id} or presence-online.{conversation_id}. Fetch message by ID after message.created. Other events are message.read, typing and notification.created|
+|GET /notifications|Page with unread total. PUT /notifications/read-all or /notifications/{id}/read. DELETE /notifications/{id}|
+|PUT /me/devices|Installation UUID id and expo_token. DELETE /me/devices/{id} before account logout|
+|GET /search|q and topic. Four independent groups return items and next_cursor. Send users_cursor, posts_cursor, reels_cursor or tags_cursor|
+
+A signed URL is a temporary capability. Never share it outside the intended audience. Media on soft-deleted content is retained pending cleanup. Notification preferences control Expo dispatch. Live delivery to a physical device has not been verified.

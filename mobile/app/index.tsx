@@ -1,3 +1,4 @@
+import { useStartup } from '../src/services/api/useStartup';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Redirect } from 'expo-router';
 import { Image } from 'expo-image';
@@ -29,6 +30,7 @@ export default function EntryRoute() {
     const timer = setTimeout(() => setLoadDelayed(true), 8000);
     return () => clearTimeout(timer);
   }, [hydrated, attempt]);
+  const session = useStartup(hydrated, attempt);
   const reducedMotion = useReducedMotion();
   const onboarded = useSocialStore((state) => state.hasOnboarded);
   const isGuest = useSocialStore((state) => state.isGuest);
@@ -60,7 +62,7 @@ export default function EntryRoute() {
     opacity: textOpacity.value,
     transform: [{ translateY: (1 - textOpacity.value) * 7 }],
   }));
-  if (hydrated && animationDone)
+  if (session.ready && animationDone)
     return (
       <Redirect
         href={isGuest || isAuthenticated ? '/(tabs)' : onboarded ? '/(auth)' : '/onboarding'}
@@ -79,17 +81,17 @@ export default function EntryRoute() {
         <Text style={styles.brand}>SILM</Text>
         <Text style={styles.tagline}>A World at Peace, People Connected.</Text>
       </Animated.View>
-      {!hydrated && loadDelayed && (
+      {((!hydrated && loadDelayed) || session.error) && (
         <View style={styles.retry}>
           <Text style={styles.loadMessage}>
-            Your saved profile is taking longer than expected to load.
+            {session.error ?? 'Your saved profile is taking longer than expected to load.'}
           </Text>
           <PrimaryButton
             title="Try again"
             onPress={() => {
               setLoadDelayed(false);
               setAttempt((n) => n + 1);
-              void useSocialStore.persist.rehydrate();
+              if (!hydrated) void useSocialStore.persist.rehydrate();
             }}
           />
         </View>

@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Jobs;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+class ExpoDelivery implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 4;
+
+    public array $backoff = [30, 120, 600];
+
+    public function __construct(public string $notification, public string $device, public ?string $ticket = null, public ?string $fingerprint = null) {}
+
+    public function handle(): void
+    {
+        $row = DB::table('user_devices as d')->join('notifications as n', 'n.user_id', '=', 'd.user_id')
+            ->join('notification_preferences as p', 'p.user_id', '=', 'n.user_id')
+            ->where('d.id', $this->device)->where('n.id', $this->notification)->where('p.push_notifications', true)
+            ->first(['d.expo_token', 'n.read_at']);
+        if (! $row) {
+            return;
+        }
+        $hash = hash('sha256', $row->expo_token);
+        $http = Http::timeout(10)->acceptJson()->withoutRedirecting();
+        if ($token = config('services.expo.access_token')) {
+            $http = $http->withToken($token);
+        }
+        $url = 'https://exp.host/--/api/v2/push/';
+        if ($this->ticket) {
+            if ($this->fingerprint !== $hash) {
+                return;
+            }
+            $receipt = $http->post($url.'getReceipts', ['ids' => [$this->ticket]])->throw()->json('data')[$this->ticket] ?? null;
+            if (! $receipt) {
+                throw new \RuntimeException('Receipt unavailable.');
+            }
+        } else {
+            if ($row->read_at) {
+                return;
+            }
+            $receipt = $http->post($url.'send', [['to' => $row->expo_token, 'title' => 'SILM', 'body' => 'You have new activity.', 'data' => ['notification_id' => $this->notification]]])->throw()->json('data.0');
+            if (isset($receipt['id'])) {
+                self::dispatch($this->notification, $this->device, $receipt['id'], $hash)->delay(now()->addMinutes(15));
+
+                return;
+            }
+        }
+        if (($receipt['details']['error'] ?? null) === 'DeviceNotRegistered') {
+            DB::table('user_devices')->where('id', $this->device)->where('expo_token', $row->expo_token)->delete();
+        } elseif (($receipt['status'] ?? null) !== 'ok') {
+            throw new \RuntimeException('Expo delivery failed.');
+        }
+    }
+}
