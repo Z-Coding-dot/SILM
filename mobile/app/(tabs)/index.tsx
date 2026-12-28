@@ -1,9 +1,10 @@
+import { useHomeMedia } from '../../src/services/api/home.api';
 import { sharePost } from '../../src/components/sharePost';
 import { RepostButton } from '../../src/components/RepostButton';
 import { PostCaption } from '../../src/components/PostCaption';
 import { CommentHeart } from '../../src/components/CommentHeart';
 import { PostOptions } from '../../src/components/PostOptions';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -33,8 +34,10 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Avatar } from '../../src/components/Avatar';
-import { currentUser } from '../../src/data/feed';
-import type { FeedPost } from '../../src/types/social';
+import { request } from '../../src/services/api/client';
+import { randomUUID } from 'expo-crypto';
+import { usePages, toPost, type PostRow, type CommentRow } from '../../src/services/api/posts.api';
+
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 import { en } from '../../src/localization/en';
@@ -116,27 +119,33 @@ function Story({
         }
         onPress={() =>
           own && !hasStory
-            ? router.push('/stories/create')
+            ? router.push(
+                useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in',
+              )
             : router.push({ pathname: '/stories/[id]', params: { id: userId } })
         }
       >
         <View style={styles.storyAvatar}>
           <Avatar uri={uri} size={62} ring={!own || hasStory} seen={seen} />
-          {own && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add to your story"
-              onPress={() => router.push('/stories/create')}
-              style={styles.storyAdd}
-            >
-              <Feather name="plus" color="#FFFFFF" size={13} />
-            </Pressable>
-          )}
         </View>
         <Text numberOfLines={1} style={[styles.storyName, own && { color: colors.secondary }]}>
           {name}
         </Text>
       </Pressable>
+      {own && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add to your story"
+          onPress={() =>
+            router.push(
+              useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in',
+            )
+          }
+          style={styles.storyAdd}
+        >
+          <Feather name="plus" color="#FFFFFF" size={13} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -144,40 +153,114 @@ function Story({
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 function Post({
-  post,
-  liked,
-  saved,
-  following,
-  comments,
-  commentEntries,
-  onComment,
-  onLike,
-  onSave,
-  onFollow,
+  row,
+  refresh,
+  update,
 }: {
-  post: FeedPost;
-  liked: boolean;
-  saved: boolean;
-  following: boolean;
-  comments: number;
-  commentEntries: string[];
-  onComment: (message: string) => void;
-  onLike: () => void;
-  onSave: () => void;
-  onFollow: () => void;
+  row: PostRow;
+  refresh: () => void;
+  update: (patch: Partial<PostRow>, author?: boolean) => void;
 }) {
-  const colors = useColors();
+  const post = toPost(row);
   const styles = useStyles();
-  const reposted = useSocialStore((s) => s.repostedPostIds.includes(post.id));
-  const likes = post.likes + Number(liked);
-  const totalComments = post.comments + comments;
-  const reposts = (post.reposts ?? 0) + Number(reposted);
-  const saves = (post.saves ?? 0) + Number(saved);
-  const togglePostRepost = useSocialStore((s) => s.togglePostRepost);
+  const colors = useColors();
+  const avatar = useSocialStore((s) => s.avatarUri);
+  const signed = useSocialStore((s) => s.isAuthenticated);
+  const path = '/posts/' + row.id;
+  const { liked, saved, reposted, likes, comments: totalComments, reposts = 0, saves = 0 } = row;
+  const following = row.relationship === 'following';
+  const [commentEntries, setEntries] = useState<CommentRow[]>([]);
+  const [error, setError] = useState('');
+  const busy = useRef(false);
+  const pendingComment = useRef({ body: '', id: '' });
+  const run = async (fn: () => Promise<void>) => {
+    if (!signed) {
+      router.push('/(auth)/sign-in');
+      return;
+    }
+    if (busy.current) return;
+    busy.current = true;
+    setError('');
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      busy.current = false;
+    }
+  };
+  const change = (action: string, active: boolean) =>
+    run(async () => {
+      const { data } = await request<{ data: { active: boolean; count: number } }>(
+        path + '/' + action,
+        { method: active ? 'DELETE' : 'PUT' },
+      );
+      if (action === 'like') update({ liked: data.active, likes: data.count });
+      else if (action === 'bookmark') update({ saved: data.active, saves: data.count });
+      else update({ reposted: data.active, reposts: data.count });
+    });
+  const onSave = () => change('bookmark', saved);
+  const onLike = () => change('like', liked);
+  const onFollow = () =>
+    run(async () => {
+      const { data } = await request<{ data: { state: PostRow['relationship'] } }>(
+        '/users/' + row.author.id + '/follow',
+        { method: 'PUT' },
+      );
+      update({ relationship: data.state }, true);
+    });
+  const open = () => router.push({ pathname: '/post/[id]', params: { id: row.id } });
+  const onComment = (body: string) =>
+    run(async () => {
+      if (body !== pendingComment.current.body) pendingComment.current = { body, id: randomUUID() };
+      await request(path + '/comments', {
+        method: 'POST',
+        body: { body, client_id: pendingComment.current.id },
+      });
+      pendingComment.current.body = '';
+      setCommentDraft('');
+      open();
+    });
+  const options = (action: string, value?: string) =>
+    run(async () => {
+      if (action === 'bookmark') {
+        await request(path + '/bookmark', { method: saved ? 'DELETE' : 'PUT' });
+      } else if (action === 'share') {
+        await sharePost(post, () =>
+          request<void>(path + '/shares', { method: 'POST', body: { client_id: randomUUID() } }),
+        );
+        return;
+      } else if (action === 'report')
+        await request('/reports', {
+          method: 'POST',
+          body: { target_id: row.id, target_type: 'post' },
+        });
+      else if (action === 'edit')
+        await request(path, { method: 'PATCH', body: { caption: value } });
+      else if (action === 'delete') await request(path, { method: 'DELETE' });
+      else
+        await request(
+          path + '/interest',
+          action === 'clear' ? { method: 'DELETE' } : { method: 'PUT', body: { value: action } },
+        );
+      refresh();
+    });
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  useEffect(() => {
+    if (!commentsOpen) return;
+    const controller = new AbortController();
+    request<{ data: CommentRow[] }>(path + '/comments', { signal: controller.signal })
+      .then((r) => {
+        if (!controller.signal.aborted) setEntries(r.data.slice(0, 3));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Unable to load comments.');
+      });
+    return () => controller.abort();
+  }, [commentsOpen, path]);
   const burst = useSharedValue(0);
   const heartStyle = useAnimatedStyle(() => ({
     opacity: interpolate(burst.value, [0, 0.16, 0.64, 1], [0, 1, 1, 0]),
@@ -201,15 +284,21 @@ function Post({
   return (
     <View style={styles.post}>
       <PostOptions
+        remote={{ ...row, act: options }}
         visible={optionsOpen}
         post={post}
         saved={saved}
         onSave={onSave}
         onClose={() => setOptionsOpen(false)}
       />
+      {!!error && <Text style={styles.emptyText}>{error}</Text>}
       <View style={styles.postHead}>
         <Pressable
-          onPress={() => router.push({ pathname: '/user/[id]', params: { id: post.author.id } })}
+          onPress={() =>
+            row.owned
+              ? router.navigate('/(tabs)/profile')
+              : router.push({ pathname: '/user/[id]', params: { id: post.author.id } })
+          }
         >
           <Avatar uri={post.author.avatar} size={43} />
         </Pressable>
@@ -226,10 +315,15 @@ function Post({
             {[post.place, post.time].filter(Boolean).join(' \u00b7 ')}
           </Text>
         </View>
-        {!following && post.author.id !== 'you' && (
-          <Pressable onPress={onFollow} style={styles.follow}>
-            <Text style={styles.followText}>Follow</Text>
-          </Pressable>
+        {row.relationship === 'pending' ? (
+          <Text style={styles.followText}>Requested</Text>
+        ) : (
+          !following &&
+          !row.owned && (
+            <Pressable onPress={onFollow} style={styles.follow}>
+              <Text style={styles.followText}>Follow</Text>
+            </Pressable>
+          )
         )}
         <Pressable
           accessibilityLabel="More post options"
@@ -240,32 +334,34 @@ function Post({
           <Feather name="more-horizontal" size={20} color={colors.secondary} />
         </Pressable>
       </View>
-      <Pressable
-        style={[
-          styles.postImageFrame,
-          post.photoRatio ? { aspectRatio: post.photoRatio } : { height: 265 },
-        ]}
-        accessibilityRole="imagebutton"
-        accessibilityLabel={`Open photo shared by ${post.author.name}`}
-        onPress={() =>
-          router.push({
-            pathname: '/post/image',
-            params: { uri: post.image, images: JSON.stringify([post.image]) },
-          })
-        }
-      >
-        <Image
-          source={{ uri: post.image }}
-          cachePolicy="memory-disk"
-          transition={180}
-          contentFit="cover"
-          style={StyleSheet.absoluteFill}
-          accessibilityLabel={`Photo shared by ${post.author.name}`}
-        />
-        <Animated.View pointerEvents="none" style={[styles.heartBurst, heartStyle]}>
-          <Ionicons name="heart" color="#ff3855" size={90} />
-        </Animated.View>
-      </Pressable>
+      {!!post.image && (
+        <Pressable
+          style={[
+            styles.postImageFrame,
+            post.photoRatio ? { aspectRatio: post.photoRatio } : { height: 265 },
+          ]}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`Open photo shared by ${post.author.name}`}
+          onPress={() =>
+            router.push({
+              pathname: '/post/image',
+              params: { postId: post.id },
+            })
+          }
+        >
+          <Image
+            source={{ uri: post.image }}
+            cachePolicy="memory-disk"
+            transition={180}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+            accessibilityLabel={`Photo shared by ${post.author.name}`}
+          />
+          <Animated.View pointerEvents="none" style={[styles.heartBurst, heartStyle]}>
+            <Ionicons name="heart" color="#ff3855" size={90} />
+          </Animated.View>
+        </Pressable>
+      )}
       <View style={styles.postActions}>
         <View style={styles.actionGroup}>
           <Pressable
@@ -293,11 +389,11 @@ function Post({
             </View>
             <Text style={styles.actionCount}>{compact.format(totalComments)}</Text>
           </Pressable>
-          <RepostButton active={reposted} onPress={() => togglePostRepost(post.id)}>
+          <RepostButton active={reposted} onPress={() => change('repost', reposted)}>
             <Text style={styles.actionCount}>{compact.format(reposts)}</Text>
           </RepostButton>
           <Pressable
-            onPress={() => sharePost(post)}
+            onPress={() => options('share')}
             accessibilityLabel="Share post"
             style={styles.actionButton}
           >
@@ -324,29 +420,39 @@ function Post({
         </Pressable>
       </View>
       <PostCaption post={post} style={styles.caption} />
-      <Pressable onPress={() => setCommentsOpen((open) => !open)}>
-        <Text style={styles.commentLink}>
-          {commentsOpen ? 'Hide comments' : `View all ${totalComments} comments`}
-        </Text>
+      <Pressable onPress={open}>
+        <Text style={styles.commentLink}>{`View all ${totalComments} comments`}</Text>
       </Pressable>
       {commentsOpen && (
         <View style={styles.inlineComments}>
           {commentEntries.slice(-3).map((entry, index) => (
             <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={[styles.inlineComment, { flex: 1 }]}>
-                <Text style={styles.author}>dilnoza.k </Text>
-                {entry}
+                <Text style={styles.author}>{entry.author.handle} </Text>
+                {entry.body}
               </Text>
               <CommentHeart
-                id={'post:' + post.id + ':' + (Math.max(0, commentEntries.length - 3) + index)}
+                id={entry.id}
+                active={entry.liked}
+                onToggle={() =>
+                  run(async () => {
+                    await request('/comments/' + entry.id + '/like', {
+                      method: entry.liked ? 'DELETE' : 'PUT',
+                    });
+                    setEntries((old) =>
+                      old.map((c) => (c.id === entry.id ? { ...c, liked: !c.liked } : c)),
+                    );
+                  })
+                }
               />
             </View>
           ))}
         </View>
       )}
       <View style={styles.commentEntry}>
-        <Avatar uri={currentUser.avatar} size={28} />
+        <Avatar uri={avatar} size={28} />
         <TextInput
+          maxLength={300}
           value={commentDraft}
           onChangeText={setCommentDraft}
           placeholder={en.addComment}
@@ -359,7 +465,6 @@ function Post({
             const message = commentDraft.trim();
             if (message) {
               onComment(message);
-              setCommentDraft('');
             }
           }}
         />
@@ -369,7 +474,6 @@ function Post({
             accessibilityLabel="Post comment"
             onPress={() => {
               onComment(commentDraft.trim());
-              setCommentDraft('');
             }}
           >
             <Feather name="arrow-up-circle" size={20} color={colors.brand} />
@@ -415,35 +519,22 @@ export default function HomeScreen() {
     transform: [{ translateY: -headerHeight * tabBarOffset.value }],
     opacity: 1 - tabBarOffset.value,
   }));
-  const [refreshing, setRefreshing] = useState(false);
+
   const [filter, setFilter] = useState<'For you' | 'Following'>('For you');
-  const posts = useSocialStore((state) => state.posts);
-  const likedIds = useSocialStore((state) => state.likedIds);
-  const savedIds = useSocialStore((state) => state.savedIds);
-  const followedIds = useSocialStore((state) => state.followedIds);
-  const comments = useSocialStore((state) => state.comments);
-  const addedCommentCounts = useSocialStore((state) => state.addedCommentCounts);
+  const signed = useSocialStore((s) => s.isAuthenticated);
+  const feed = usePages<PostRow>(
+    '/feed?filter=' + (filter === 'Following' ? 'following' : 'for-you'),
+  );
   const stories = useSocialStore((state) => state.stories);
   const reels = useSocialStore((state) => state.reels);
   const avatarUri = useSocialStore((state) => state.avatarUri);
-  const unreadMessages = useSocialStore((state) => state.unreadMessages);
-  const toggleLike = useSocialStore((state) => state.toggleLike);
-  const toggleSave = useSocialStore((state) => state.toggleSave);
-  const toggleFollow = useSocialStore((state) => state.toggleFollow);
-  const addComment = useSocialStore((state) => state.addComment);
-  const hidden = useSocialStore((s) => s.hiddenPostIds);
-  const interested = useSocialStore((s) => s.interestedPostIds);
-  const visiblePosts = posts
-    .filter(
-      (p) =>
-        !hidden.includes(p.id) && (filter !== 'Following' || followedIds.includes(p.author.id)),
-    )
-    .sort((a, b) => Number(interested.includes(b.id)) - Number(interested.includes(a.id)));
+  const media = useHomeMedia(signed);
+  const username = useSocialStore((s) => s.username);
+  const ownStory = stories.find((story) => signed && story.author.handle === username);
   const refresh = () => {
-    setRefreshing(true);
-    requestAnimationFrame(() => setRefreshing(false));
+    void feed.refresh();
+    media.refresh();
   };
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAvoidingView
@@ -458,7 +549,7 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={refreshing}
+              refreshing={feed.loading}
               onRefresh={refresh}
               tintColor={colors.brand}
               progressViewOffset={headerHeight}
@@ -469,6 +560,11 @@ export default function HomeScreen() {
             paddingBottom: tabBarHeight + tabBarBottom(insets.bottom) + 12,
           }}
         >
+          {media.failed && (
+            <Pressable onPress={media.refresh}>
+              <Text style={styles.emptyLink}>Could not check messages. Retry</Text>
+            </Pressable>
+          )}
           <View style={styles.storyHeading}>
             <View>
               <Text style={styles.sectionEyebrow}>YOUR CIRCLE</Text>
@@ -476,10 +572,9 @@ export default function HomeScreen() {
             </View>
             <Pressable
               onPress={() =>
-                router.push({
-                  pathname: '/stories/[id]',
-                  params: { id: stories.find((story) => story.id !== 'you')?.id ?? 'you' },
-                })
+                stories.length
+                  ? router.push({ pathname: '/stories/[id]', params: { id: stories[0].id } })
+                  : router.push(signed ? '/stories/create' : '/(auth)/sign-in')
               }
             >
               <Text style={styles.seeAll}>
@@ -495,13 +590,13 @@ export default function HomeScreen() {
             <Story
               name={en.yourStory}
               uri={avatarUri}
-              userId="you"
+              userId={ownStory?.id ?? 'you'}
               own
-              hasStory={stories.some((story) => story.id === 'you')}
-              seen={stories.find((story) => story.id === 'you')?.viewed ?? false}
+              hasStory={!!ownStory}
+              seen={ownStory?.viewed ?? false}
             />
             {stories
-              .filter((story) => story.id !== 'you')
+              .filter((story) => story.id !== ownStory?.id)
               .map((story) => (
                 <Story
                   key={story.id}
@@ -512,6 +607,13 @@ export default function HomeScreen() {
                 />
               ))}
           </ScrollView>
+          {media.storyPage.loading ? (
+            <Text style={styles.emptyText}>Loading stories…</Text>
+          ) : media.storyPage.error || media.storyPage.cursor ? (
+            <Pressable onPress={media.storyPage.more}>
+              <Text style={styles.emptyLink}>{media.storyPage.error || 'More stories'}</Text>
+            </Pressable>
+          ) : null}
           <View style={styles.reelHeading}>
             <View>
               <Text style={styles.sectionEyebrow}>SHORT MOMENTS</Text>
@@ -534,14 +636,22 @@ export default function HomeScreen() {
                 onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
               />
             ))}
-            {reels.length === 0 && (
-              <Pressable
-                onPress={() => router.navigate('/(tabs)/create')}
-                style={styles.emptyReels}
-              >
-                <Feather name="video" size={18} color={colors.brand} />
-                <Text style={styles.emptyReelsText}>No Reels yet. Create the first one.</Text>
+            {media.reelPage.loading ? (
+              <Text style={styles.emptyText}>Loading reels…</Text>
+            ) : media.reelPage.error ? (
+              <Pressable onPress={media.reelPage.more}>
+                <Text style={styles.emptyLink}>{media.reelPage.error}</Text>
               </Pressable>
+            ) : (
+              reels.length === 0 && (
+                <Pressable
+                  onPress={() => router.navigate(signed ? '/(tabs)/create' : '/(auth)/sign-in')}
+                  style={styles.emptyReels}
+                >
+                  <Feather name="video" size={18} color={colors.brand} />
+                  <Text style={styles.emptyReelsText}>No Reels yet. Create the first one.</Text>
+                </Pressable>
+              )
             )}
           </ScrollView>
           <View style={styles.feedHeading}>
@@ -553,7 +663,11 @@ export default function HomeScreen() {
               {(['For you', 'Following'] as const).map((item) => (
                 <Pressable
                   key={item}
-                  onPress={() => setFilter(item)}
+                  onPress={() =>
+                    item === 'Following' && !signed
+                      ? router.push('/(auth)/sign-in')
+                      : setFilter(item)
+                  }
                   style={[styles.filterItem, filter === item && styles.filterSelected]}
                 >
                   <Text style={[styles.filterText, filter === item && styles.filterTextSelected]}>
@@ -563,42 +677,48 @@ export default function HomeScreen() {
               ))}
             </View>
           </View>
-          {hidden.length > 0 && (
-            <Pressable
-              style={{ alignSelf: 'center', padding: 10 }}
-              onPress={() => useSocialStore.getState().setPostInterest(hidden[0], 'clear')}
-            >
-              <Text style={{ color: colors.brandDeep, fontSize: 12 }}>Undo last hidden post</Text>
+          {!signed && (
+            <Pressable onPress={() => router.push('/(auth)/sign-in')}>
+              <Text style={styles.emptyLink}>Sign in</Text>
             </Pressable>
           )}
-          {visiblePosts.map((post) => (
+          {feed.rows.map((row) => (
             <Post
-              key={post.id}
-              post={post}
-              liked={likedIds.includes(post.id)}
-              saved={savedIds.includes(post.id)}
-              following={followedIds.includes(post.author.id)}
-              comments={addedCommentCounts[post.id] ?? 0}
-              commentEntries={comments[post.id] ?? []}
-              onComment={(message) => addComment(post.id, message)}
-              onLike={() => toggleLike(post.id)}
-              onSave={() => toggleSave(post.id)}
-              onFollow={() => toggleFollow(post.author.id)}
+              key={row.id}
+              row={row}
+              refresh={feed.refresh}
+              update={(patch, author) =>
+                feed.setRows((old) =>
+                  old.map((item) =>
+                    (author ? item.author.id === row.author.id : item.id === row.id)
+                      ? { ...item, ...patch }
+                      : item,
+                  ),
+                )
+              }
             />
           ))}
-          {visiblePosts.length === 0 && (
-            <View style={styles.empty}>
-              <Feather name="users" size={22} color={colors.brand} />
-              <Text style={styles.emptyTitle}>Your circle is getting started</Text>
-              <Text style={styles.emptyText}>
-                Follow people in Explore to see their moments here.
-              </Text>
-              <Pressable onPress={() => router.push('/explore')}>
-                <Text style={styles.emptyLink}>
-                  Find people <Feather name="arrow-right" size={12} />
+          {feed.loading ? (
+            <Text style={styles.emptyText}>Loading posts…</Text>
+          ) : feed.error || feed.cursor ? (
+            <Pressable onPress={feed.more}>
+              <Text style={styles.emptyLink}>{feed.error || 'Load more'}</Text>
+            </Pressable>
+          ) : (
+            feed.rows.length === 0 && (
+              <View style={styles.empty}>
+                <Feather name="users" size={22} color={colors.brand} />
+                <Text style={styles.emptyTitle}>Your circle is getting started</Text>
+                <Text style={styles.emptyText}>
+                  Follow people in Explore to see their moments here.
                 </Text>
-              </Pressable>
-            </View>
+                <Pressable onPress={() => router.push('/explore')}>
+                  <Text style={styles.emptyLink}>
+                    Find people <Feather name="arrow-right" size={12} />
+                  </Text>
+                </Pressable>
+              </View>
+            )
           )}
           <View style={styles.endNote}>
             <View style={styles.endRule} />
@@ -620,12 +740,10 @@ export default function HomeScreen() {
             <Pressable
               style={styles.headerIcon}
               accessibilityLabel="Messages"
-              onPress={() => router.push('/messages')}
+              onPress={() => router.push(signed ? '/messages' : '/(auth)/sign-in')}
             >
               <Feather name="message-circle" size={19} color={colors.ink} />
-              {Object.values(unreadMessages).some((count) => count > 0) ? (
-                <View style={styles.messageDot} />
-              ) : null}
+              {media.unread ? <View style={styles.messageDot} /> : null}
             </Pressable>
           </View>
         </Animated.View>
@@ -714,8 +832,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   storyAdd: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
+    right: 2,
+    top: 43,
     height: 21,
     width: 21,
     borderRadius: 12,

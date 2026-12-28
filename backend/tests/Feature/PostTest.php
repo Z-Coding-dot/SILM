@@ -66,7 +66,7 @@ class PostTest extends TestCase
         $this->getJson('/api/v1/posts/'.$id)->assertNotFound();
         $this->getJson('/api/v1/feed')->assertJsonCount(0, 'data');
         $this->putJson('/api/v1/users/'.$a->public_id.'/follow')->assertOk();
-        $this->getJson('/api/v1/feed?filter=following')->assertJsonPath('data.0.id', $id);
+        $this->getJson('/api/v1/feed?filter=following')->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.relationship', 'following');
         $this->putJson('/api/v1/users/'.$a->public_id.'/block')->assertOk();
         $this->getJson('/api/v1/posts/'.$id)->assertNotFound();
     }
@@ -91,6 +91,7 @@ class PostTest extends TestCase
         $this->postJson($path.'/shares', $share)->assertJsonPath('data.count', 1);
         $this->putJson($path.'/interest', ['value' => 'less'])->assertOk();
         $this->getJson('/api/v1/feed')->assertJsonCount(0, 'data');
+        $this->getJson($path)->assertJsonPath('data.interest', 'less')->assertJsonPath('data.owned', false);
         $this->deleteJson($path.'/interest')->assertOk();
         $this->getJson('/api/v1/feed')->assertJsonCount(1, 'data');
         foreach (['like', 'bookmark', 'repost'] as $action) {
@@ -100,6 +101,9 @@ class PostTest extends TestCase
         $this->postJson('/api/v1/reports', $report)->assertAccepted();
         $this->postJson('/api/v1/reports', $report)->assertAccepted();
         $this->assertDatabaseCount('reports', 1);
+        $this->getJson($path)->assertJsonPath('data.reported', true)->assertJsonPath('data.interest', null);
+        $this->loginAs($a);
+        $this->getJson($path)->assertJsonPath('data.reported', false)->assertJsonPath('data.owned', true);
     }
 
     public function test_thread_replies_and_comment_access(): void

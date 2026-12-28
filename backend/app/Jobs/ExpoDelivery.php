@@ -20,6 +20,8 @@ class ExpoDelivery implements ShouldQueue
     public function handle(): void
     {
         $row = DB::table('user_devices as d')->join('notifications as n', 'n.user_id', '=', 'd.user_id')
+            ->join('personal_access_tokens as token', 'token.id', '=', 'd.access_token_id')
+            ->where(fn ($q) => $q->whereNull('token.expires_at')->orWhere('token.expires_at', '>', now()))
             ->join('notification_preferences as p', 'p.user_id', '=', 'n.user_id')
             ->where('d.id', $this->device)->where('n.id', $this->notification)->where('p.push_notifications', true)
             ->first(['d.expo_token', 'n.read_at']);

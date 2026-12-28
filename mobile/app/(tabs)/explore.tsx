@@ -12,7 +12,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
-import { communityUsers } from '../../src/data/feed';
+import { usePeople } from '../../src/services/api/posts.api';
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 import { ReelPreview } from '../../src/components/reels/ReelPreview';
@@ -43,15 +43,7 @@ export default function ExploreScreen() {
   const reels = useSocialStore((state) => state.reels);
   const followedIds = useSocialStore((state) => state.followedIds);
   const toggleFollow = useSocialStore((state) => state.toggleFollow);
-  const people = useMemo(
-    () =>
-      communityUsers.filter((person) =>
-        `${person.name} ${person.handle} ${person.location}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-      ),
-    [query],
-  );
+  const { people: people, failed } = usePeople(query);
   const matchingPosts = useMemo(
     () =>
       posts.filter((post) =>
@@ -115,6 +107,7 @@ export default function ExploreScreen() {
               returnKeyType="search"
               accessibilityLabel="Search people, posts and reels"
             />
+            {failed && <Text style={{ color: colors.error }}>Unable to load people.</Text>}
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
                 <Feather name="x-circle" size={16} color={colors.muted} />
@@ -299,7 +292,7 @@ export default function ExploreScreen() {
               <Text style={[styles.section, { marginTop: 27, marginBottom: 10 }]}>
                 People to meet
               </Text>
-              {communityUsers.slice(0, 4).map((person) => (
+              {people.slice(0, 4).map((person) => (
                 <View key={person.id} style={styles.person}>
                   <Pressable
                     onPress={() =>

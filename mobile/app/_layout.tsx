@@ -1,3 +1,4 @@
+import { useDeviceNotifications } from '../src/services/api/devices';
 import { onInvalidSession } from '../src/services/api/client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import { useEffect } from 'react';
@@ -18,6 +19,7 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
+  useDeviceNotifications();
   useEffect(
     () =>
       onInvalidSession(() => {

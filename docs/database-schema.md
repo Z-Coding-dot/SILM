@@ -1,10 +1,10 @@
-﻿# PostgreSQL relationships
+# PostgreSQL relationships
 
 The Laravel migrations in backend/database/migrations are authoritative. Use the public UUID for users outside the database. Internal bigint keys join account rows. Social entities use UUIDs. PostgreSQL indexes lowercased email and username uniquely, including soft-deleted users.
 
 |Parent|Children and constraints|
 |---|---|
-|users|One profile, settings row and notification preference row keyed by user_id. Many devices, identities, challenges and Sanctum tokens. Provider and subject are unique together. Challenges have one current row per user and purpose.|
+|users|One profile, settings row and notification preference row keyed by user_id. Device registrations reference the signing session via nullable access_token_id with cascading deletion. Many devices, identities, challenges and Sanctum tokens. Provider and subject are unique together. Challenges have one current row per user and purpose.|
 |users to users|Directed follows and blocks have unique pairs and reject self edges. A null accepted_at is pending.|
 |users to media|Private object key, purpose, MIME, size, processing status and variants. Profile avatar references media. Ready reel metadata requires 1 through 100000 ms. Actual stream probing remains outstanding.|
 |users to posts, reels, stories|Unique creation client ID per owner and type. Indexed author chronology and live feed. Stories expire after 24 hours. Posts and reels have simple-language GIN caption indexes.|

@@ -4,15 +4,13 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../src/components/ui/ScreenHeader';
-import { useSocialStore } from '../src/store/useSocialStore';
+import { usePages, type PostRow } from '../src/services/api/posts.api';
 import { useColors, createThemedStyles, radius } from '../src/theme/tokens';
 
 export default function SavedPostsScreen() {
   const colors = useColors();
   const styles = useStyles();
-  const posts = useSocialStore((state) => state.posts);
-  const savedIds = useSocialStore((state) => state.savedIds);
-  const saved = posts.filter((post) => savedIds.includes(post.id));
+  const { rows: saved, loading, error, cursor, more } = usePages<PostRow>('/me/bookmarks');
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Saved posts" subtitle="Only you can see your saved posts" back />
@@ -24,7 +22,9 @@ export default function SavedPostsScreen() {
             onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
             style={styles.item}
           >
-            <Image source={{ uri: post.image }} contentFit="cover" style={styles.image} />
+            {post.image && (
+              <Image source={{ uri: post.image }} contentFit="cover" style={styles.image} />
+            )}
             <View style={styles.copy}>
               <Text style={styles.author}>{post.author.name}</Text>
               <Text style={styles.caption} numberOfLines={2}>
@@ -34,7 +34,16 @@ export default function SavedPostsScreen() {
             <Feather name="bookmark" size={17} color={colors.brand} />
           </Pressable>
         ))}
-        {saved.length === 0 ? (
+        {loading ? (
+          <Text style={styles.emptyText}>Loading saved posts…</Text>
+        ) : error || cursor ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={error === 'Sign in to continue.' ? () => router.push('/(auth)/sign-in') : more}
+          >
+            <Text style={styles.emptyTitle}>{error || 'Load more'}</Text>
+          </Pressable>
+        ) : saved.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="bookmark" size={24} color={colors.brand} />
             <Text style={styles.emptyTitle}>Your saved posts live here</Text>

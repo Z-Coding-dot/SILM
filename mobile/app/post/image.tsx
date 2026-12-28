@@ -1,7 +1,9 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useEffect, useState } from 'react';
+import { request } from '../../src/services/api/client';
+import type { PostRow } from '../../src/services/api/posts.api';
 import { Dimensions, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -60,40 +62,78 @@ function ZoomImage({ uri }: { uri: string }) {
 }
 
 export default function PostImageViewer() {
-  const params = useLocalSearchParams<{ uri?: string; images?: string; index?: string }>();
+  const params = useLocalSearchParams<{
+    postId?: string;
+    uri?: string;
+    images?: string;
+    index?: string;
+  }>();
+  const [result, setResult] = useState<{ postId: string; retry: number; images: string[] } | null>(
+    null,
+  );
+  const [retry, setRetry] = useState(0);
+  const postId = params.postId;
+  const remote =
+    result && result.postId === postId && result.retry === retry ? result.images : null;
+  const failed = remote?.length === 0;
+  useEffect(() => {
+    if (!postId) return;
+    const controller = new AbortController();
+    request<{ data: PostRow }>('/posts/' + encodeURIComponent(postId), {
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setResult({ postId, retry, images: data.images });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ postId, retry, images: [] });
+      });
+    return () => controller.abort();
+  }, [postId, retry]);
   const images = useMemo(() => {
+    if (postId) return remote ?? [];
     try {
       const parsed = params.images ? (JSON.parse(params.images) as string[]) : [];
       return parsed.length ? parsed : params.uri ? [params.uri] : [];
     } catch {
       return params.uri ? [params.uri] : [];
     }
-  }, [params.images, params.uri]);
+  }, [params.images, params.uri, postId, remote]);
   const initialIndex = Math.max(0, Math.min(images.length - 1, Number(params.index ?? 0) || 0));
   return (
     <View style={styles.safe}>
-      <FlatList
-        data={images}
-        horizontal
-        pagingEnabled
-        initialScrollIndex={initialIndex}
-        getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-        keyExtractor={(item, index) => `${index}-${item}`}
-        renderItem={({ item }) => (
-          <View style={styles.page}>
-            <ZoomImage uri={item} />
-          </View>
-        )}
-      />
+      {!images.length ? (
+        <Pressable disabled={!failed} onPress={() => setRetry((x) => x + 1)}>
+          <Text style={{ color: 'white', textAlign: 'center' }}>
+            {failed ? 'Unable to load photos. Try again.' : 'Loading photos…'}
+          </Text>
+        </Pressable>
+      ) : (
+        <FlatList
+          data={images}
+          horizontal
+          pagingEnabled
+          initialScrollIndex={initialIndex}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          keyExtractor={(item, index) => `${index}-${item}`}
+          renderItem={({ item }) => (
+            <View style={styles.page}>
+              <ZoomImage uri={item} />
+            </View>
+          )}
+        />
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close image viewer"
-        onPress={() => router.back()}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
         style={styles.close}
       >
         <Feather name="x" size={23} color="#FFFFFF" />
       </Pressable>
-      {images.length > 1 ? (
+      {!images.length ? null : images.length > 1 ? (
         <Text style={styles.hint}>Pinch to zoom · Double tap to zoom · Swipe to browse</Text>
       ) : (
         <Text style={styles.hint}>Pinch or double tap to zoom</Text>

@@ -1,8 +1,18 @@
+import { usePreferences } from '../src/services/api/preferences.api';
 import { logout as revokeSession } from '../src/services/api/auth.api';
 import { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Platform,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../src/components/ui/PrimaryButton';
 import { ScreenHeader } from '../src/components/ui/ScreenHeader';
@@ -24,8 +34,9 @@ function SettingsRow({
 }) {
   const colors = useColors();
   const styles = useStyles();
+  const Row = onPress ? Pressable : View;
   return (
-    <Pressable accessibilityRole="button" disabled={!onPress} onPress={onPress} style={styles.row}>
+    <Row accessibilityRole={onPress ? 'button' : undefined} onPress={onPress} style={styles.row}>
       <View style={styles.rowIcon}>
         <Feather name={icon} size={16} color={colors.brand} />
       </View>
@@ -34,7 +45,7 @@ function SettingsRow({
         {subtitle && <Text style={styles.rowSub}>{subtitle}</Text>}
       </View>
       {accessory ?? <Feather name="chevron-right" size={17} color="#A3ADA5" />}
-    </Pressable>
+    </Row>
   );
 }
 
@@ -45,13 +56,20 @@ export default function SettingsScreen() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const signOut = useSocialStore((state) => state.signOut);
   const preferences = useSocialStore((state) => state.preferences);
-  const setPreference = useSocialStore((state) => state.setPreference);
+  const account = usePreferences();
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const setAppearance = useSocialStore((state) => state.setAppearance);
   const logout = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    setLogoutError('');
     try {
       await revokeSession();
     } catch {
-      Alert.alert('Unable to sign out', 'Check your connection and try again.');
+      setLeaving(false);
+      setLogoutError('Unable to sign out. Check your connection and try again.');
       return;
     }
     signOut();
@@ -92,16 +110,29 @@ export default function SettingsScreen() {
           />
         </View>
         <Text style={styles.section}>PREFERENCES</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.rowSub}>
+          {account.status}
+        </Text>
+        {!!account.error && (
+          <Pressable accessibilityRole="button" onPress={account.retry}>
+            <Text style={styles.section}>Try again</Text>
+          </Pressable>
+        )}
         <View style={styles.group}>
           <SettingsRow
             icon="bell"
             title="Push notifications"
-            subtitle="Likes, follows, and messages"
+            subtitle={
+              Platform.OS === 'web'
+                ? 'Applies to registered mobile devices'
+                : 'Likes, follows, and messages'
+            }
             accessory={
               <Switch
                 accessibilityLabel="Push notifications"
-                value={preferences.pushNotifications}
-                onValueChange={(value) => setPreference('pushNotifications', value)}
+                disabled={!account.enabled}
+                value={account.values?.pushNotifications ?? false}
+                onValueChange={(value) => account.save('pushNotifications', value)}
                 trackColor={{ false: '#D9E0DA', true: '#9BC8AC' }}
                 thumbColor={preferences.pushNotifications ? colors.brand : '#FFFFFF'}
                 style={styles.preferenceSwitch}
@@ -115,8 +146,9 @@ export default function SettingsScreen() {
             accessory={
               <Switch
                 accessibilityLabel="Email updates"
-                value={preferences.emailUpdates}
-                onValueChange={(value) => setPreference('emailUpdates', value)}
+                disabled={!account.enabled}
+                value={account.values?.emailUpdates ?? false}
+                onValueChange={(value) => account.save('emailUpdates', value)}
                 trackColor={{ false: '#D9E0DA', true: '#9BC8AC' }}
                 thumbColor={preferences.emailUpdates ? colors.brand : '#FFFFFF'}
                 style={styles.preferenceSwitch}
@@ -133,9 +165,7 @@ export default function SettingsScreen() {
             icon="globe"
             title="Language"
             subtitle="English · Other languages coming soon"
-            onPress={() =>
-              Alert.alert('Language', 'English is active. Other languages coming soon.')
-            }
+            onPress={() => setLanguageOpen(true)}
           />
         </View>
         <Text style={styles.section}>ABOUT</Text>
@@ -161,11 +191,17 @@ export default function SettingsScreen() {
           <SettingsRow
             icon="lock"
             title="Privacy policy"
-            subtitle="Local data and privacy details"
+            subtitle="Your choices and account data"
             onPress={() => router.push('/privacy')}
           />
         </View>
-        <Pressable onPress={() => setLogoutOpen(true)} style={styles.logout}>
+        <Pressable
+          onPress={() => {
+            setLogoutError('');
+            setLogoutOpen(true);
+          }}
+          style={styles.logout}
+        >
           <Feather name="log-out" color="#B9574A" size={16} />
           <Text style={styles.logoutText}>Log out</Text>
         </Pressable>
@@ -174,9 +210,29 @@ export default function SettingsScreen() {
       </ScrollView>
       <Modal
         transparent
+        visible={languageOpen}
+        animationType="fade"
+        onRequestClose={() => setLanguageOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Language</Text>
+            <Text style={styles.modalText}>English is active. Other languages coming soon.</Text>
+            <PrimaryButton
+              title="Done"
+              onPress={() => setLanguageOpen(false)}
+              style={{ width: '100%', marginTop: 18 }}
+            />
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        transparent
         visible={logoutOpen}
         animationType="fade"
-        onRequestClose={() => setLogoutOpen(false)}
+        onRequestClose={() => {
+          if (!leaving) setLogoutOpen(false);
+        }}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modal}>
@@ -185,12 +241,22 @@ export default function SettingsScreen() {
             </View>
             <Text style={styles.modalTitle}>Log out of SILM?</Text>
             <Text style={styles.modalText}>You can come back to your community any time.</Text>
+            {!!logoutError && (
+              <Text accessibilityRole="alert" style={styles.logoutText}>
+                {logoutError}
+              </Text>
+            )}
             <PrimaryButton
-              title="Log out"
+              disabled={leaving}
+              title={leaving ? 'Signing out...' : 'Log out'}
               onPress={logout}
               style={{ width: '100%', marginTop: 18, backgroundColor: '#B9574A' }}
             />
-            <Pressable onPress={() => setLogoutOpen(false)} style={styles.cancel}>
+            <Pressable
+              disabled={leaving}
+              onPress={() => setLogoutOpen(false)}
+              style={styles.cancel}
+            >
               <Text style={styles.cancelText}>Stay here</Text>
             </Pressable>
           </View>

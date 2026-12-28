@@ -8,12 +8,20 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
+        if (! $this->app->runningInConsole() && $this->app->environment('testing')) {
+            abort_unless(in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true), 403);
+        }
+        if ($this->app->environment('local') && config('filesystems.default') === 'local') {
+            // Media services request the private S3 disk. Use signed local URLs for development.
+            Storage::set('s3', Storage::disk('local'));
+        }
         Gate::policy(Content::class, ContentPolicy::class);
         RateLimiter::for('account', fn (Request $request) => [
             Limit::perMinute(20)->by('ip:'.$request->ip()),

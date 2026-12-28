@@ -26,6 +26,12 @@ import type { CommunityReel } from '../types/reel';
 type Props = (
   { post: FeedPost; reel?: never } | { reel: CommunityReel; post?: never; onRemove: () => void }
 ) & {
+  remote?: {
+    owned: boolean;
+    interest: string | null;
+    reported: boolean;
+    act: (action: string, value?: string) => void;
+  };
   saved: boolean;
   visible: boolean;
   onSave: () => void;
@@ -57,11 +63,13 @@ export function PostOptions(props: Props) {
     else requestAnimationFrame(() => action());
     onClose();
   };
-  const own = post.author.id === 'you';
-  const interested = useSocialStore((s) => s.interestedPostIds.includes(post.id));
-  const reported = useSocialStore((s) =>
+  const own = props.remote?.owned ?? post.author.id === 'you';
+  const localInterest = useSocialStore((s) => s.interestedPostIds.includes(post.id));
+  const localReported = useSocialStore((s) =>
     (reel ? s.reportedReelIds : s.reportedPostIds).includes(post.id),
   );
+  const interested = props.remote ? props.remote.interest === 'more' : localInterest;
+  const reported = props.remote?.reported ?? localReported;
   const [mode, setMode] = useState<'menu' | 'edit' | 'delete' | 'report'>('menu');
   const [draft, setDraft] = useState('');
   const close = () => {
@@ -78,13 +86,14 @@ export function PostOptions(props: Props) {
     {
       icon: 'send',
       title: 'Share ' + kind,
-      run: () => (reel ? shareReel(reel) : sharePost(post)),
+      run: () =>
+        props.remote ? props.remote.act('share') : reel ? shareReel(reel) : sharePost(post),
     },
     {
       icon: 'user',
-      title: post.author.id === 'you' ? 'My profile' : 'View profile',
+      title: own ? 'My profile' : 'View profile',
       run: () =>
-        post.author.id === 'you'
+        own
           ? router.navigate('/(tabs)/profile')
           : router.push({ pathname: '/user/[id]', params: { id: post.author.id } }),
     },
@@ -119,23 +128,36 @@ export function PostOptions(props: Props) {
         icon: 'thumbs-up',
         title: interested ? 'Undo interested' : 'Interested',
         run: () =>
-          useSocialStore.getState().setPostInterest(post.id, interested ? 'clear' : 'more'),
+          props.remote
+            ? props.remote.act(interested ? 'clear' : 'more')
+            : useSocialStore.getState().setPostInterest(post.id, interested ? 'clear' : 'more'),
       },
       {
         icon: 'thumbs-down',
         title: 'Not interested',
-        run: props.reel
-          ? props.onRemove
-          : () => useSocialStore.getState().setPostInterest(post.id, 'less'),
+        run: props.remote
+          ? () => props.remote?.act('less')
+          : props.reel
+            ? props.onRemove
+            : () => useSocialStore.getState().setPostInterest(post.id, 'less'),
       },
       {
         icon: 'flag',
-        title: reported ? 'Reported on this device' : 'Report ' + kind,
+        title: reported
+          ? props.remote
+            ? 'Reported'
+            : 'Reported on this device'
+          : 'Report ' + kind,
         inline: true,
         run: () => setMode('report'),
       },
     );
   const confirm = () => {
+    if (props.remote) {
+      props.remote.act(mode, draft);
+      close();
+      return;
+    }
     const store = useSocialStore.getState();
     if (mode === 'edit') (reel ? store.editReel : store.editPost)(post.id, draft);
     if (mode === 'delete') {
@@ -174,7 +196,9 @@ export function PostOptions(props: Props) {
           >
             <View style={styles.grip} />
             <View style={styles.preview}>
-              <Image source={{ uri: post.image }} style={styles.photo} contentFit="cover" />
+              {!!post.image && (
+                <Image source={{ uri: post.image }} style={styles.photo} contentFit="cover" />
+              )}
               <View style={{ flex: 1, gap: 4 }}>
                 <Text numberOfLines={1} style={styles.title}>
                   {post.author.name}
@@ -240,7 +264,9 @@ export function PostOptions(props: Props) {
                         ? reel
                           ? 'Delete this reel? This cannot be undone.'
                           : 'Delete this post and its comments? This cannot be undone.'
-                        : 'Reports are saved on this device only. No report will be sent to a moderator.'}
+                        : props.remote
+                          ? 'Send this report to SILM for review.'
+                          : 'Reports are saved on this device only. No report will be sent to a moderator.'}
                     </Text>
                   )}
                   <Pressable
