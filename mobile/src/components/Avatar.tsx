@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { View } from 'react-native';
 import { useColors } from '../theme/tokens';
@@ -6,7 +7,20 @@ type Props = { uri: string; size?: number; ring?: boolean; seen?: boolean };
 
 export function Avatar({ uri, size = 42, ring = false, seen = false }: Props) {
   const colors = useColors();
-  const image = (
+  const image = !uri ? (
+    <View
+      style={{
+        width: size - (ring ? 6 : 0),
+        height: size - (ring ? 6 : 0),
+        borderRadius: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.surface,
+      }}
+    >
+      <Feather name="user" size={size * 0.5} color={colors.muted} />
+    </View>
+  ) : (
     <Image
       source={{ uri }}
       cachePolicy="memory-disk"

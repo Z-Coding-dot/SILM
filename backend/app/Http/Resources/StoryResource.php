@@ -18,6 +18,6 @@ class StoryResource extends JsonResource
 
         return ['id' => $this->id, 'author' => new PersonResource($this->author), 'created_at' => $this->created_at, 'expires_at' => $this->expires_at,
             'video' => $file?->purpose === 'story_video' ? Storage::disk('s3')->temporaryUrl($file->object_key, $expiry) : null, 'image' => $file?->purpose === 'story' ? Storage::disk('s3')->temporaryUrl($file->object_key, $expiry) : null, 'caption' => $this->caption, 'place' => $this->place,
-            'viewed' => (bool) $this->viewed, 'liked' => (bool) $this->liked];
+            'owned' => $request->user('sanctum')?->id === $this->user_id, 'duration_ms' => $file?->duration_ms, 'viewed' => (bool) $this->viewed, 'liked' => (bool) $this->liked];
     }
 }

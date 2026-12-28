@@ -32,16 +32,21 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
   const cancel = () => controller.abort();
   if (options.signal?.aborted) cancel();
   options.signal?.addEventListener('abort', cancel);
-  const timeout = setTimeout(cancel, 15000);
+  const multipart = options.body instanceof FormData;
+  const timeout = setTimeout(cancel, multipart ? 90000 : 15000);
   try {
     const response = await fetch(base + path, {
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(!multipart && options.body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: multipart
+        ? (options.body as FormData)
+        : options.body
+          ? JSON.stringify(options.body)
+          : undefined,
       signal: controller.signal,
     });
     if (response.status === 401 && token && token === (await tokenStore.read())) {

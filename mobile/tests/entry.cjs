@@ -32,7 +32,14 @@ const main = async () => {
     await page.getByText('Find your people.').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')), null);
     console.log('Invalid session cleared');
-    await start({ hasOnboarded: true, isGuest: true });
+    await start({
+      hasOnboarded: true,
+      isGuest: true,
+      posts: [{ id: 'p1', caption: 'Legacy demo' }],
+    });
+    await page.getByText('Explore SILM first').click();
+    await page.getByText('Your circle is getting started').waitFor();
+    assert.equal(await page.getByText('Legacy demo').count(), 0);
     await page.getByText('For you', { exact: true }).first().waitFor();
     console.log('Guest route passed');
     if (process.env.SILM_TEST_TOKEN) {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -14,38 +14,78 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
-import { communityUsers } from '../../src/data/feed';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { restoreAccount, available } from '../../src/services/api/auth.api';
+import { saveProfile } from '../../src/services/api/users.api';
+import { uploadImage, discardUpload } from '../../src/services/api/media.api';
+
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
 export default function EditProfileScreen() {
   const colors = useColors();
   const styles = useStyles();
-  const savedName = useSocialStore((state) => state.displayName);
-  const savedBio = useSocialStore((state) => state.bio);
-  const savedUsername = useSocialStore((state) => state.username);
-  const editProfile = useSocialStore((state) => state.editProfile);
-  const savedAvatar = useSocialStore((state) => state.avatarUri);
-  const setAvatar = useSocialStore((state) => state.setAvatar);
-  const [name, setName] = useState(savedName);
-  const [bio, setBio] = useState(savedBio);
-  const [username, setUsername] = useState(savedUsername);
-  const [avatar, setAvatarDraft] = useState(savedAvatar);
+  const [name, setName] = useState('');
+  const [bio, setBio] = useState('');
+  const [username, setUsername] = useState('');
+  const [avatar, setAvatarDraft] = useState('');
   const [error, setError] = useState('');
+  const [phase, setPhase] = useState<'loading' | 'guest' | 'failed' | 'ready'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState('');
+  const initialUsername = useRef('');
+  const asset = useRef<ImagePicker.ImagePickerAsset | null>(null);
+  const uploaded = useRef<string | null>(null);
+  const locked = useRef(false);
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
+  useEffect(() => {
+    const controller = new AbortController();
+    restoreAccount(controller.signal)
+      .then((account) => {
+        if (controller.signal.aborted) return;
+        if (!account) {
+          setPhase('guest');
+          return;
+        }
+        setName(account.name);
+        setUsername(account.username);
+        setBio(account.bio ?? '');
+        setAvatarDraft(account.avatar ?? '');
+        initialUsername.current = account.username;
+        setPhase('ready');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPhase('failed');
+      });
+    return () => {
+      controller.abort();
+      if (uploaded.current) void discardUpload(uploaded.current);
+    };
+  }, [attempt]);
   const pickAvatar = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError('Allow photo access to choose a profile picture.');
-      return;
+    if (locked.current) return;
+    setError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Allow photo access to choose a profile picture.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 1,
+      });
+      if (!result.canceled) {
+        if (uploaded.current) void discardUpload(uploaded.current);
+        uploaded.current = null;
+        asset.current = result.assets[0];
+        setAvatarDraft(result.assets[0].uri);
+      }
+    } catch {
+      setError('Unable to open the photo library. Try again.');
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 1,
-    });
-    if (!result.canceled) setAvatarDraft(result.assets[0].uri);
   };
-  const save = () => {
+  const save = async () => {
+    if (locked.current || phase !== 'ready') return;
     if (name.trim().length < 2) {
       setError('Use a name with at least 2 characters.');
       return;
@@ -54,16 +94,36 @@ export default function EditProfileScreen() {
       setError('Username must be 3–20 letters, numbers, dots, or underscores.');
       return;
     }
-    if (
-      username.toLowerCase() !== savedUsername.toLowerCase() &&
-      communityUsers.some((user) => user.handle.toLowerCase() === username.toLowerCase())
-    ) {
-      setError('That username is already taken in this preview.');
-      return;
+    locked.current = true;
+    setError('');
+    setBusy('Saving...');
+    try {
+      if (
+        username.toLowerCase() !== initialUsername.current &&
+        !(await available(username, new AbortController().signal))
+      ) {
+        setError('That username is already taken.');
+        return;
+      }
+      if (asset.current && !uploaded.current) {
+        setBusy('Uploading photo...');
+        uploaded.current = await uploadImage(asset.current, 'avatar');
+        setBusy('Saving...');
+      }
+      await saveProfile({
+        name: name.trim(),
+        bio: bio.trim(),
+        username: username.toLowerCase(),
+        ...(uploaded.current ? { avatar_id: uploaded.current } : {}),
+      });
+      uploaded.current = null;
+      close();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to save changes.');
+    } finally {
+      locked.current = false;
+      setBusy('');
     }
-    editProfile(name.trim(), bio.trim(), username.toLowerCase());
-    setAvatar(avatar);
-    router.back();
   };
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -72,52 +132,118 @@ export default function EditProfileScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.back}>
+          <Pressable
+            accessibilityLabel="Close editor"
+            disabled={!!busy}
+            onPress={close}
+            style={styles.back}
+          >
             <Feather name="x" size={19} color={colors.ink} />
           </Pressable>
           <Text style={styles.title}>Edit profile</Text>
-          <Pressable onPress={save} style={styles.done}>
+          <Pressable disabled={!!busy || phase !== 'ready'} onPress={save} style={styles.done}>
             <Text style={styles.doneText}>Save</Text>
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.avatarArea}>
-            <Avatar uri={avatar} size={88} />
-            <Pressable onPress={pickAvatar} style={styles.photoEdit}>
-              <Feather name="camera" size={14} color="#FFFFFF" />
-            </Pressable>
-            <Text onPress={pickAvatar} style={styles.changePhoto}>
-              Change photo
-            </Text>
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>Display name</Text>
-            <TextInput value={name} onChangeText={setName} style={styles.input} maxLength={40} />
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>Username</Text>
-            <TextInput
-              value={username}
-              onChangeText={(value) => setUsername(value.replace(/^@/, ''))}
-              autoCapitalize="none"
-              style={styles.input}
-            />
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>Bio</Text>
-            <TextInput
-              value={bio}
-              onChangeText={setBio}
-              multiline
-              maxLength={150}
-              style={[styles.input, styles.bio]}
-              placeholder="A little about you"
-              placeholderTextColor={colors.muted}
-            />
-            <Text style={styles.counter}>{bio.length}/150</Text>
-          </View>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <PrimaryButton title="Save changes" onPress={save} style={{ marginTop: 22 }} />
+          {phase !== 'ready' ? (
+            <View>
+              <Text style={styles.label}>
+                {phase === 'loading'
+                  ? 'Loading profile...'
+                  : phase === 'guest'
+                    ? 'Sign in to edit your profile.'
+                    : 'Unable to load your profile.'}
+              </Text>
+              {phase === 'failed' && (
+                <PrimaryButton
+                  title="Try again"
+                  onPress={() => {
+                    setPhase('loading');
+                    setAttempt((n) => n + 1);
+                  }}
+                />
+              )}
+              {phase === 'guest' && (
+                <PrimaryButton title="Sign in" onPress={() => router.push('/(auth)/sign-in')} />
+              )}
+            </View>
+          ) : (
+            <>
+              <View style={styles.avatarArea}>
+                {avatar ? (
+                  <Avatar uri={avatar} size={88} />
+                ) : (
+                  <View
+                    style={{
+                      width: 88,
+                      height: 88,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Feather name="user" size={48} color={colors.secondary} />
+                  </View>
+                )}
+                <Pressable
+                  accessibilityLabel="Choose profile photo"
+                  disabled={!!busy}
+                  onPress={pickAvatar}
+                  style={styles.photoEdit}
+                >
+                  <Feather name="camera" size={14} color="#FFFFFF" />
+                </Pressable>
+                <Text onPress={pickAvatar} style={styles.changePhoto}>
+                  Change photo
+                </Text>
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.label}>Display name</Text>
+                <TextInput
+                  accessibilityLabel="Display name"
+                  editable={!busy}
+                  value={name}
+                  onChangeText={setName}
+                  style={styles.input}
+                  maxLength={40}
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.label}>Username</Text>
+                <TextInput
+                  accessibilityLabel="Username"
+                  editable={!busy}
+                  maxLength={20}
+                  value={username}
+                  onChangeText={(value) => setUsername(value.replace(/^@/, ''))}
+                  autoCapitalize="none"
+                  style={styles.input}
+                />
+              </View>
+              <View style={styles.field}>
+                <Text style={styles.label}>Bio</Text>
+                <TextInput
+                  accessibilityLabel="Bio"
+                  editable={!busy}
+                  value={bio}
+                  onChangeText={setBio}
+                  multiline
+                  maxLength={150}
+                  style={[styles.input, styles.bio]}
+                  placeholder="A little about you"
+                  placeholderTextColor={colors.muted}
+                />
+                <Text style={styles.counter}>{bio.length}/150</Text>
+              </View>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <PrimaryButton
+                disabled={!!busy}
+                title={busy || 'Save changes'}
+                onPress={save}
+                style={{ marginTop: 22 }}
+              />
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

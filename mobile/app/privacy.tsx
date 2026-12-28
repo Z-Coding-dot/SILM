@@ -1,23 +1,24 @@
 import { Feather } from '@expo/vector-icons';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../src/components/ui/ScreenHeader';
-import { useSocialStore, type SocialPreferences } from '../src/store/useSocialStore';
+import { usePreferences, type PreferenceKey } from '../src/services/api/preferences.api';
 import { useColors, createThemedStyles, radius } from '../src/theme/tokens';
 
 function PrivacyToggle({
   title,
   description,
   field,
+  account,
 }: {
   title: string;
   description: string;
-  field: Exclude<keyof SocialPreferences, 'appearance'>;
+  field: PreferenceKey;
+  account: ReturnType<typeof usePreferences>;
 }) {
   const colors = useColors();
   const styles = useStyles();
-  const enabled = useSocialStore((state) => state.preferences[field]);
-  const setPreference = useSocialStore((state) => state.setPreference);
+  const enabled = account.values?.[field] ?? false;
   return (
     <View style={styles.row}>
       <View style={{ flex: 1, paddingRight: 12 }}>
@@ -27,7 +28,8 @@ function PrivacyToggle({
       <Switch
         accessibilityLabel={title}
         value={enabled}
-        onValueChange={(value) => setPreference(field, value)}
+        disabled={!account.enabled}
+        onValueChange={(value) => account.save(field, value)}
         trackColor={{ false: '#D9E0DA', true: '#9BC8AC' }}
         thumbColor={enabled ? colors.brand : '#FFFFFF'}
         style={styles.preferenceSwitch}
@@ -37,6 +39,7 @@ function PrivacyToggle({
 }
 
 export default function PrivacyScreen() {
+  const account = usePreferences();
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -45,39 +48,46 @@ export default function PrivacyScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.info}>
           <Feather name="shield" size={18} color={colors.brand} />
-          <Text style={styles.infoText}>
-            These preferences are stored on this device in the frontend preview.
-          </Text>
+          <Text style={styles.infoText}>{account.status}</Text>
         </View>
+        {!!account.error && (
+          <Pressable accessibilityRole="button" onPress={account.retry}>
+            <Text style={styles.section}>Try again</Text>
+          </Pressable>
+        )}
         <Text style={styles.section}>YOUR ACCOUNT</Text>
         <View style={styles.group}>
           <PrivacyToggle
+            account={account}
             field="privateAccount"
             title="Private account"
             description="Approve new followers before they can see your posts."
           />
           <PrivacyToggle
+            account={account}
             field="showActivity"
             title="Show activity status"
-            description="Let people you follow know when you’re active."
+            description="Share your online status in private conversations."
           />
         </View>
         <Text style={styles.section}>HOW PEOPLE CONNECT</Text>
         <View style={styles.group}>
           <PrivacyToggle
+            account={account}
             field="allowMentions"
             title="Allow mentions"
-            description="Let community members mention you in posts."
+            description="Get notified when someone mentions you in a post or Reel."
           />
           <PrivacyToggle
+            account={account}
             field="messageRequests"
             title="Message requests"
             description="Let people outside your circle send a request."
           />
         </View>
         <Text style={styles.note}>
-          Account details are sent to the configured SILM server for registration and sign-in. This
-          screen’s privacy switches still apply only to the local preview.
+          SILM uses your account details for registration and sign-in. Your privacy choices apply to
+          your account across devices.
         </Text>
       </ScrollView>
     </SafeAreaView>

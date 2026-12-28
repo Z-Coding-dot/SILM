@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
-import { communityUsers } from '../../src/data/feed';
+import { usePeople } from '../../src/services/api/posts.api';
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
@@ -15,15 +15,7 @@ export default function MessagesScreen() {
   const [query, setQuery] = useState('');
   const messages = useSocialStore((state) => state.messages);
   const unreadMessages = useSocialStore((state) => state.unreadMessages);
-  const conversations = useMemo(
-    () =>
-      communityUsers.filter((user) =>
-        (user.name + ' ' + user.handle)
-          .toLowerCase()
-          .includes(query.trim().toLowerCase().replace(/^@/, '')),
-      ),
-    [query],
-  );
+  const { people: conversations, failed } = usePeople(query);
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader back title="Messages" subtitle="Good conversations, close by" />
@@ -42,6 +34,7 @@ export default function MessagesScreen() {
             placeholderTextColor={colors.muted}
             style={styles.input}
           />
+          {failed && <Text style={{ color: colors.error }}>Unable to load people.</Text>}
         </View>
         <View style={styles.peopleRow}>
           <Text style={styles.section}>Your people</Text>

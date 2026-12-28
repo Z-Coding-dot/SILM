@@ -106,7 +106,11 @@ export default function VerifyScreen() {
             />
             {!grant && (
               <>
-                <Text style={styles.note}>{note}</Text>
+                <Text style={styles.note}>
+                  {__DEV__ && process.env.EXPO_PUBLIC_LOCAL_MAIL === 'log'
+                    ? 'Local development: check the SILM verification code in the computer’s Laravel log. Codes expire in 10 minutes.'
+                    : note}
+                </Text>
                 <Text style={styles.resend}>
                   Didn’t receive it?{' '}
                   <Text style={authStyles.link} onPress={() => submit(true)}>

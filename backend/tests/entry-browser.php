@@ -2,8 +2,10 @@
 
 // Run from backend with the isolated database and local test servers described in docs/deployment.md.
 use App\Models\User;
+use App\Services\Posts;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 require __DIR__.'/../vendor/autoload.php';
@@ -20,13 +22,51 @@ try {
     $user->settings()->create();
     $user->preferences()->create();
     $token = $user->createToken('entry-test', ['mobile'], now()->addMinutes(10));
-    $test = new Process(['node', in_array('--login', $argv, true) ? 'tests/login.cjs' : (in_array('--verify', $argv, true) ? 'tests/verify.cjs' : 'tests/entry.cjs')], base_path('../mobile'), ['SILM_SIGNUP_EMAIL' => $registration, 'SILM_EXISTING_USER' => $user->username, 'SILM_TEST_PHONE' => $user->phone, 'SILM_TEST_EMAIL' => $user->email, 'SILM_TEST_TOKEN' => $token->plainTextToken]);
+    $screen = match ($argv[1] ?? '') {
+        '--create'=>'create', '--stories' => 'stories', '--home' => 'home', '--login' => 'login', '--verify' => 'verify', '--privacy' => 'privacy', '--settings' => 'settings', '--options' => 'options', '--saved' => 'saved', '--profile' => 'profile', default => 'entry'
+    };
+    if (in_array($screen, ['home', 'options'], true)) {
+        $author = User::factory()->create();
+        $author->settings()->create();
+        for ($i = 0; $i <= 20; $i++) {
+            $post = app(Posts::class)->create($author, ['caption' => 'Bookmark '.$i, 'client_id' => Str::uuid()]);
+            $post->forceFill(['created_at' => now()->subMinutes($i)])->save();
+            if ($screen === 'home') {
+                continue;
+            }
+            DB::table('post_bookmarks')->insert(['post_id' => $post->id, 'user_id' => $user->id]);
+        }
+    }
+    if ($screen === 'stories') {
+        $author = User::factory()->create(['name' => 'QA Viewer']);
+        $author->settings()->create();
+        $viewer = $author->createToken('story-viewer', ['mobile'], now()->addMinutes(10));
+    }
+    $test = new Process(['node', 'tests/'.$screen.'.cjs'], base_path('../mobile'), ['SILM_VIEWER_TOKEN' => $viewer->plainTextToken ?? '', 'SILM_SIGNUP_EMAIL' => $registration, 'SILM_EXISTING_USER' => $user->username, 'SILM_TEST_PHONE' => $user->phone, 'SILM_TEST_EMAIL' => $user->email, 'SILM_TEST_TOKEN' => $token->plainTextToken]);
     $test->setTimeout(400);
     $status = $test->run(fn ($type, $text) => print $text);
 } finally {
     if ($registration && ($signup = User::where('email', $registration)->first())) {
         $signup->tokens()->delete();
         $signup->forceDelete();
+    }
+    foreach (DB::table('media')->where('user_id', $user->id)->pluck('object_key') as $key) {
+        if(preg_match('~^video/[a-f0-9-]+\\.mp4$~D',$key)){
+            foreach([$key,substr($key,0,-3).'jpg'] as $video){
+                $path=storage_path('framework/testing/browser-media/'.$video);
+                if(is_file($path))unlink($path);
+            }
+        }
+        if (preg_match('~^(avatar|post|cover|story|chat)/[a-f0-9-]+\.webp$~D', $key)) {
+            $file = storage_path('framework/testing/browser-media/'.$key);
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+    }
+    if (isset($author)) {
+        $author->tokens()->delete();
+        $author->forceDelete();
     }
     $user->tokens()->delete();
     $user->forceDelete();

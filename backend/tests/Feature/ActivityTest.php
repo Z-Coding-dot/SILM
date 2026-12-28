@@ -55,4 +55,18 @@ class ActivityTest extends TestCase
         $this->putJson($path.'/read-all')->assertJsonPath('data.unread', 0);
         $this->deleteJson($path.'/'.$id)->assertNoContent();
     }
+
+    public function test_logout_removes_only_the_current_device_registration(): void
+    {
+        $user = User::factory()->create();
+        $this->loginAs($user);
+        $first = ['id' => (string) Str::uuid(), 'expo_token' => 'ExpoPushToken[first]'];
+        $this->putJson('/api/v1/me/devices', $first)->assertOk();
+        $this->loginAs($user);
+        $second = ['id' => (string) Str::uuid(), 'expo_token' => 'ExpoPushToken[second]'];
+        $this->putJson('/api/v1/me/devices', $second)->assertOk();
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->assertDatabaseHas('user_devices', $first);
+        $this->assertDatabaseMissing('user_devices', $second);
+    }
 }

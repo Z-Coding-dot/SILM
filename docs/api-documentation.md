@@ -1,4 +1,4 @@
-﻿# SILM API development reference
+# SILM API development reference
 
 [OpenAPI JSON](openapi.json) is generated from Laravel routes. From backend run php artisan scramble:export --path=../docs/openapi.json. Local interactive documentation is at /docs/api. All paths below are relative to /api/v1. Send Accept application/json and a bearer token on protected routes.
 
@@ -45,7 +45,9 @@ All IDs below are UUIDs. Send fresh client_id values for new posts, stories, ree
 |Under /conversations/{id}|GET messages or messages/{id}. POST messages with client_id, body or attachment_id, optional post_id or reel_id. PUT read with message_id, PUT archive and POST typing with boolean typing|
 |POST /broadcasting/auth|Bearer, socket_id and channel_name. Subscribe to private-conversations.{id}, private-users.{id} or presence-online.{conversation_id}. Fetch message by ID after message.created. Other events are message.read, typing and notification.created|
 |GET /notifications|Page with unread total. PUT /notifications/read-all or /notifications/{id}/read. DELETE /notifications/{id}|
-|PUT /me/devices|Installation UUID id and expo_token. DELETE /me/devices/{id} before account logout|
+|PUT /me/devices|Installation UUID id and expo_token. DELETE /me/devices/{id} removes a registration. Revoking the bound session also removes it|
 |GET /search|q and topic. Four independent groups return items and next_cursor. Send users_cursor, posts_cursor, reels_cursor or tags_cursor|
 
 A signed URL is a temporary capability. Never share it outside the intended audience. Media on soft-deleted content is retained pending cleanup. Notification preferences control Expo dispatch. Live delivery to a physical device has not been verified.
+
+Post responses include viewer-specific owned, reported and interest fields. Interest is more, less or null. Saved Posts uses GET /me/bookmarks with the next_cursor from response metadata. Post detail uses GET /posts/{post} and GET /posts/{post}/comments. New comments and shares include client_id. Replies also include parent_id.

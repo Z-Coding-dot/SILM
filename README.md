@@ -1,4 +1,4 @@
-﻿# SILM
+# SILM
 
 ### A World at Peace, People Connected.
 
@@ -13,7 +13,7 @@ SILM is a community social app frontend preview for Uzbek communities in Afghani
 - Email sign-in and signup screens with local validation and profile persistence.
 - Settings for privacy, notifications, appearance, help, terms, and app details.
 
-Authentication providers and backend services are not connected. Google and Apple buttons explain this in the preview; email sign-in and social interactions use local device state. Media is not uploaded. Reels may show development sample clips.
+Email authentication, profile editing and account preferences use Laravel. Google and Apple sign-in await registered app IDs. Several social screens still use local state.
 
 ## Run the app
 
@@ -45,4 +45,4 @@ Expo, React Native, TypeScript, Expo Router, Expo Image, Expo Video, React Nativ
 
 ## Laravel backend in progress
 
-Start with the [screen inventory](docs/backend-integration-inventory.md), [architecture](docs/backend-architecture.md), [schema](docs/database-schema.md), [API](docs/api-documentation.md) and [setup instructions](docs/deployment.md). The Expo preview still runs independently. No screen has passed the end-to-end integration gate.
+Start with the [screen inventory](docs/backend-integration-inventory.md), [architecture](docs/backend-architecture.md), [schema](docs/database-schema.md), [API](docs/api-documentation.md) and [setup instructions](docs/deployment.md). See the inventory verification ledger for browser coverage and remaining integrations.

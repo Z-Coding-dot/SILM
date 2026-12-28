@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { request } from '../../src/services/api/client';
+import { restoreAccount } from '../../src/services/api/auth.api';
+import { usePages, type PostRow } from '../../src/services/api/posts.api';
+import { useFocusEffect, router } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
@@ -15,22 +18,55 @@ export default function ProfileScreen() {
   const name = useSocialStore((state) => state.displayName);
   const bio = useSocialStore((state) => state.bio);
   const avatarUri = useSocialStore((state) => state.avatarUri);
-  const posts = useSocialStore((state) => state.posts);
-  const savedIds = useSocialStore((state) => state.savedIds);
-  const followedIds = useSocialStore((state) => state.followedIds);
+  const signedIn = useSocialStore((s) => s.isAuthenticated);
+  const [stats, setStats] = useState<{
+    followers: number;
+    following: number;
+    posts: number;
+    location: string | null;
+  } | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      const signal = controller.signal;
+      if (signedIn)
+        void restoreAccount(signal)
+          .then(async (a) => {
+            if (a && !signal.aborted) {
+              const res = await request<{ meta: NonNullable<typeof stats> }>('/users/' + a.id, {
+                signal,
+              });
+              if (!signal.aborted) setStats(res.meta);
+            }
+          })
+          .catch(() => {
+            if (!signal.aborted) setStats(null);
+          });
+      return () => controller.abort();
+    }, [signedIn]),
+  );
   const username = useSocialStore((state) => state.username);
   const repostIds = useSocialStore((s) => s.repostedReelIds);
-  const repostedPostIds = useSocialStore((s) => s.repostedPostIds);
   const reels = useSocialStore((s) => s.reels);
   const reposts = reels.filter((r) => repostIds.includes(r.id));
-  const ownPosts = posts.filter((post) => post.author.id === 'you');
-  const shownPosts =
-    tab === 'Saved'
-      ? posts.filter((post) => savedIds.includes(post.id))
-      : tab === 'Reposts'
-        ? posts.filter((post) => repostedPostIds.includes(post.id))
-        : ownPosts;
-
+  const {
+    rows: shownPosts,
+    loading,
+    error,
+    more,
+    cursor,
+  } = usePages<PostRow>('/me/' + (tab === 'Saved' ? 'bookmarks' : tab.toLowerCase()));
+  if (!signedIn)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.empty}>
+          <Text style={styles.name}>Your profile</Text>
+          <Pressable style={styles.edit} onPress={() => router.push('/(auth)/sign-in')}>
+            <Text style={styles.editText}>Sign in</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.top}>
@@ -53,7 +89,7 @@ export default function ProfileScreen() {
             resizeMode="cover"
           />
           <View style={styles.coverWash} />
-          <Text style={styles.coverLabel}>MAZAR-I-SHARIF · AFGHANISTAN</Text>
+          {!!stats?.location && <Text style={styles.coverLabel}>{stats.location}</Text>}
         </View>
         <View style={styles.profileHead}>
           <View style={styles.avatarFrame}>
@@ -73,24 +109,26 @@ export default function ProfileScreen() {
           <Text style={styles.name}>{name}</Text>
           <Text style={styles.handle}>@{username}</Text>
           <Text style={styles.bio}>{bio}</Text>
-          <View style={styles.location}>
-            <Feather name="map-pin" size={12} color={colors.brand} />
-            <Text style={styles.locationText}>Mazar-i-Sharif, Afghanistan</Text>
-          </View>
+          {!!stats?.location && (
+            <View style={styles.location}>
+              <Feather name="map-pin" size={12} color={colors.brand} />
+              <Text style={styles.locationText}>{stats.location}</Text>
+            </View>
+          )}
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{ownPosts.length}</Text>
+            <Text style={styles.statValue}>{stats?.posts ?? '—'}</Text>
             <Text style={styles.statLabel}>Posts</Text>
           </View>
           <View style={styles.statLine} />
           <View style={styles.stat}>
-            <Text style={styles.statValue}>1.2k</Text>
+            <Text style={styles.statValue}>{stats?.followers ?? '—'}</Text>
             <Text style={styles.statLabel}>Followers</Text>
           </View>
           <View style={styles.statLine} />
           <View style={styles.stat}>
-            <Text style={styles.statValue}>{followedIds.length}</Text>
+            <Text style={styles.statValue}>{stats?.following ?? '—'}</Text>
             <Text style={styles.statLabel}>Following</Text>
           </View>
         </View>
@@ -110,32 +148,43 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        {shownPosts.length || (tab === 'Reposts' && reposts.length) ? (
+        {loading ? (
+          <Text style={styles.emptyText}>Loading…</Text>
+        ) : error ? (
+          <Pressable onPress={more}>
+            <Text style={styles.emptyText}>{error}</Text>
+          </Pressable>
+        ) : shownPosts.length || (tab === 'Reposts' && reposts.length) ? (
           <View style={styles.grid}>
-            {tab === 'Reposts' && reposts.map((reel) => (
-              <Pressable
-                key={'reel-' + reel.id}
-                accessibilityLabel={'Play repost by ' + reel.creator.name}
-                style={styles.gridItem}
-                onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
-              >
-                <Image
-                  source={{ uri: reel.thumbnailUri }}
-                  style={styles.gridImage}
-                  resizeMode="cover"
-                />
-                <View style={styles.gridMeta}>
-                  <Feather name="repeat" size={16} color="#fff" />
-                </View>
-              </Pressable>
-            ))}
+            {tab === 'Reposts' &&
+              reposts.map((reel) => (
+                <Pressable
+                  key={'reel-' + reel.id}
+                  accessibilityLabel={'Play repost by ' + reel.creator.name}
+                  style={styles.gridItem}
+                  onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
+                >
+                  <Image
+                    source={{ uri: reel.thumbnailUri }}
+                    style={styles.gridImage}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.gridMeta}>
+                    <Feather name="repeat" size={16} color="#fff" />
+                  </View>
+                </Pressable>
+              ))}
             {shownPosts.map((post) => (
               <Pressable
                 key={post.id}
                 onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
                 style={styles.gridItem}
               >
-                <Image source={{ uri: post.image }} style={styles.gridImage} resizeMode="cover" />
+                {post.image ? (
+                  <Image source={{ uri: post.image }} style={styles.gridImage} resizeMode="cover" />
+                ) : (
+                  <Text style={styles.bio}>{post.caption}</Text>
+                )}
                 <View style={styles.gridMeta}>
                   <Feather name="heart" size={12} color="#FFFFFF" />
                   <Text style={styles.gridLikes}>{post.likes}</Text>
@@ -170,6 +219,11 @@ export default function ProfileScreen() {
           </View>
         )}
         <View style={{ height: 95 }} />
+        {cursor && !loading && (
+          <Pressable onPress={more}>
+            <Text style={styles.editText}>Load more</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

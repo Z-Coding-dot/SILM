@@ -1,10 +1,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { communityUsers, currentUser, initialPosts } from '../data/feed';
+
 import type { CommunityStory, CommunityUser, FeedPost } from '../types/social';
-import { initialStories } from '../data/stories';
-import { initialReels } from '../data/reels';
+
 import type { CommunityReel } from '../types/reel';
 
 export type SocialNotification = {
@@ -34,50 +33,6 @@ export type SocialPreferences = {
   allowMentions: boolean;
   messageRequests: boolean;
 };
-
-export const mockNotifications: SocialNotification[] = [
-  {
-    id: 'n1',
-    kind: 'like',
-    user: communityUsers[0],
-    detail: 'liked your photo',
-    postId: 'p1',
-    time: '12m',
-    read: false,
-  },
-  {
-    id: 'n2',
-    kind: 'follow',
-    user: communityUsers[1],
-    detail: 'started following you',
-    time: '1h',
-    read: false,
-  },
-  {
-    id: 'n3',
-    kind: 'comment',
-    user: communityUsers[2],
-    detail: 'commented: “This looks so peaceful!”',
-    time: '3h',
-    read: true,
-  },
-  {
-    id: 'n4',
-    kind: 'mention',
-    user: communityUsers[3],
-    detail: 'mentioned you in a post',
-    time: 'Yesterday',
-    read: true,
-  },
-  {
-    id: 'n5',
-    kind: 'story',
-    user: communityUsers[4],
-    detail: 'shared a new story',
-    time: 'Yesterday',
-    read: true,
-  },
-];
 
 type SocialState = {
   posts: FeedPost[];
@@ -162,10 +117,10 @@ type SocialState = {
 
 export const useSocialStore = create<SocialState>()(
   persist(
-    (set) => ({
-      posts: initialPosts,
-      stories: initialStories,
-      reels: initialReels,
+    (set, _get, api): SocialState => ({
+      posts: [],
+      stories: [],
+      reels: [],
       dismissedReelIds: [],
       likedStoryIds: [],
       repostedReelIds: [],
@@ -176,35 +131,21 @@ export const useSocialStore = create<SocialState>()(
       reportedPostIds: [],
       likedReelIds: [],
       savedReelIds: [],
-      reelComments: { r1: ['Such a beautiful morning!'], r2: ['This road is lovely.'] },
+      reelComments: {},
       reportedReelIds: [],
       likedIds: [],
       savedIds: [],
-      followedIds: ['3'],
-      comments: {
-        p1: ['The morning light is beautiful.', 'This makes me miss Balkh.'],
-        p2: ['Family recipes are the best.'],
-      },
+      followedIds: [],
+      comments: {},
       addedCommentCounts: {},
       addedReelCommentCounts: {},
-      notifications: mockNotifications,
-      messages: {
-        '1': [
-          {
-            id: 'm1',
-            text: 'Are you coming to the gathering this weekend?',
-            mine: false,
-            time: '10:42',
-          },
-          { id: 'm2', text: 'I think so! I’ll let you know tonight.', mine: true, time: '10:48' },
-        ],
-        '2': [{ id: 'm3', text: 'Thanks for sharing that photo.', mine: false, time: 'Yesterday' }],
-      },
-      unreadMessages: { '1': 2 },
-      displayName: currentUser.name,
-      username: currentUser.handle,
-      bio: 'Finding the little things that make a place feel like home. 🌿',
-      avatarUri: currentUser.avatar,
+      notifications: [],
+      messages: {},
+      unreadMessages: {},
+      displayName: '',
+      username: '',
+      bio: '',
+      avatarUri: '',
       preferences: {
         pushNotifications: true,
         emailUpdates: false,
@@ -331,9 +272,7 @@ export const useSocialStore = create<SocialState>()(
       dismissReel: (id) =>
         set((state) => ({
           reels: state.reels.filter((item) => item.id !== id),
-          dismissedReelIds: initialReels.some((sample) => sample.id === id)
-            ? [...new Set([...state.dismissedReelIds, id])]
-            : state.dismissedReelIds,
+          dismissedReelIds: [...new Set([...state.dismissedReelIds, id])],
         })),
       reportReel: (id) =>
         set((state) => ({ reportedReelIds: [...new Set([...state.reportedReelIds, id])] })),
@@ -351,7 +290,8 @@ export const useSocialStore = create<SocialState>()(
             {
               id: `reel-${Date.now()}`,
               creator: {
-                ...currentUser,
+                id: 'you',
+                location: '',
                 name: state.displayName,
                 handle: state.username,
                 avatar: state.avatarUri,
@@ -377,12 +317,13 @@ export const useSocialStore = create<SocialState>()(
             {
               id: `local-${Date.now()}`,
               author: {
-                ...currentUser,
+                id: 'you',
+                location: '',
                 name: state.displayName,
                 handle: state.username,
                 avatar: state.avatarUri,
               },
-              image: image ?? initialPosts[0].image,
+              image: image ?? '',
               caption,
               place,
               audience,
@@ -400,14 +341,15 @@ export const useSocialStore = create<SocialState>()(
             {
               id: 'you',
               author: {
-                ...currentUser,
+                id: 'you',
+                location: '',
                 name: state.displayName,
                 handle: state.username,
                 avatar: state.avatarUri,
               },
               image,
               caption,
-              place: currentUser.location,
+              place: '',
               viewed: false,
             },
             ...state.stories.filter((story) => story.id !== 'you'),
@@ -480,101 +422,33 @@ export const useSocialStore = create<SocialState>()(
         set((state) => ({ unreadMessages: { ...state.unreadMessages, [userId]: 0 } })),
       setOnboarded: () => set({ hasOnboarded: true }),
       setGuest: () => set({ hasOnboarded: true, isGuest: true, isAuthenticated: false }),
-      signOut: () => set((state)=> state.isAuthenticated ? {
-        isGuest:false,isAuthenticated:false,displayName:'',username:'',bio:'',avatarUri:'',posts:[],stories:[],reels:[],messages:{},comments:{},notifications:[],reelComments:{},unreadMessages:{},preferences:{...state.preferences,privateAccount:false,showActivity:false,messageRequests:false,allowMentions:false,pushNotifications:false,emailUpdates:false}
-      } : { isGuest:false,isAuthenticated:false }),
+      signOut: () =>
+        set((state) => ({
+          ...api.getInitialState(),
+          hasOnboarded: state.hasOnboarded,
+          preferences: {
+            ...api.getInitialState().preferences,
+            appearance: state.preferences.appearance,
+          },
+        })),
     }),
     {
       name: 'koprik-local-state',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => state.isAuthenticated ? ({
-        hasOnboarded:true,isGuest:false,preferences:{appearance:state.preferences.appearance}
-      } as SocialState) :
-        ({
-          posts: state.posts,
-          stories: state.stories,
-          reels: state.reels,
-          dismissedReelIds: state.dismissedReelIds,
-          likedStoryIds: state.likedStoryIds,
-          repostedReelIds: state.repostedReelIds,
-          repostedPostIds: state.repostedPostIds,
-          likedCommentIds: state.likedCommentIds,
-          interestedPostIds: state.interestedPostIds,
-          hiddenPostIds: state.hiddenPostIds,
-          reportedPostIds: state.reportedPostIds,
-          likedReelIds: state.likedReelIds,
-          savedReelIds: state.savedReelIds,
-          reelComments: state.reelComments,
-          reportedReelIds: state.reportedReelIds,
-          likedIds: state.likedIds,
-          savedIds: state.savedIds,
-          followedIds: state.followedIds,
-          comments: state.comments,
-          addedCommentCounts: state.addedCommentCounts,
-          addedReelCommentCounts: state.addedReelCommentCounts,
-          notifications: state.notifications,
-          messages: state.messages,
-          unreadMessages: state.unreadMessages,
-          displayName: state.displayName,
-          username: state.username,
-          bio: state.bio,
-          avatarUri: state.avatarUri,
-          preferences: state.preferences,
-          hasOnboarded: state.hasOnboarded,
-          isGuest: state.isGuest,
-
-        }) as SocialState,
-      merge: (persistedState, currentState) => {
-        // A first launch has no stored snapshot to merge.
-        if (persistedState == null) return currentState;
-        const persisted = persistedState as Partial<SocialState> & {
-          preferences?: Partial<SocialPreferences> & { darkAppearance?: boolean };
-        };
-        const saved = Array.isArray(persisted.reels) ? persisted.reels : currentState.reels;
-        const sampleIds = new Set(initialReels.map((item) => item.id));
-        const present = new Set(saved.map((item) => item.id));
-        // Older snapshots did not distinguish missing samples from dismissed ones.
-        // Repair the single-r1 feed, preserving other legacy selections and reports.
-        const onlyFirst = present.has('r1') && !present.has('r2') && !present.has('r3');
-        const dismissedReelIds =
-          persisted.dismissedReelIds ??
-          [...sampleIds].filter(
-            (id) => !present.has(id) && (!onlyFirst || persisted.reportedReelIds?.includes(id)),
-          );
-        const missing = initialReels.filter(
-          (item) => !present.has(item.id) && !dismissedReelIds.includes(item.id),
-        );
-        const appearance =
-          persisted.preferences?.appearance ??
-          (persisted.preferences?.darkAppearance ? 'dark' : 'system');
+      // Never hydrate legacy demo content, account data, or guest authentication.
+      partialize: (state) => ({
+        hasOnboarded: state.hasOnboarded,
+        preferences: { appearance: state.preferences.appearance },
+      }),
+      merge: (stored, current) => {
+        const saved = stored as Partial<SocialState> | undefined;
         return {
-          ...currentState,
-          ...persisted,
-          isAuthenticated: false,
-          posts: (Array.isArray(persisted.posts) ? persisted.posts : currentState.posts).map(
-            (post) =>
-              post.id === 'p1' && post.author.id !== 'you'
-                ? {
-                    ...post,
-                    caption:
-                      initialPosts.find((sample) => sample.id === post.id)?.caption ?? post.caption,
-                  }
-                : post,
-          ),
-          dismissedReelIds,
-          reels: [...saved, ...missing].map((savedReel) => {
-            const sample = initialReels.find((item) => item.id === savedReel.id);
-            const reel =
-              sample && savedReel.id === 'r1' && savedReel.creator.id !== 'you'
-                ? { ...savedReel, caption: sample.caption }
-                : savedReel;
-            const oldBucket = 'https://storage.googleapis.com/gtv-videos-bucket/sample/';
-            if (!reel.videoUri?.startsWith(oldBucket)) return reel;
-            return sample
-              ? { ...reel, videoUri: sample.videoUri, durationMs: sample.durationMs }
-              : reel;
-          }),
-          preferences: { ...currentState.preferences, ...persisted.preferences, appearance },
+          ...current,
+          hasOnboarded: saved?.hasOnboarded === true,
+          preferences: {
+            ...current.preferences,
+            appearance: saved?.preferences?.appearance ?? 'system',
+          },
         };
       },
     },

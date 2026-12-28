@@ -1,6 +1,6 @@
 # SILM integration inventory
 
-Phase 1 source baseline, 29 screen files including the fallback. [Component trees, handler bodies and source locations](frontend-controls.md) are part of this inventory. Route names follow Expo file paths, retaining groups to disambiguate index routes. Three layouts and +html are infrastructure. No screen has passed integration testing.
+Phase 1 source baseline, 29 screen files including the fallback. [Component trees, handler bodies and source locations](frontend-controls.md) are part of this inventory. Route names follow Expo file paths, retaining groups to disambiguate index routes. Three layouts and +html are infrastructure. See the verification ledger for current coverage.
 
 ## Reading the matrix
 
@@ -72,9 +72,18 @@ Server routes and verification evidence are tracked in [API documentation](api-d
 
 |Scope|Server evidence|Mobile status|
 |---|---|---|
-|Entry index and web document|GET /me with bearer, 401 clears invalid session. Expo HTML now includes server document resources|Chrome verification in progress. Native SecureStore untested|
+|Entry index and web document|GET /me with bearer, 401 clears invalid session. Expo HTML now includes server document resources|Chrome passed. Native SecureStore untested|
+|Email sign-in, signup, verification, recovery and reset|Sanctum and email challenges|Chrome passed with local test mail. No SMS or live identity provider verification|
+|Privacy|GET and PATCH /me/preferences, PrivacyPreferencesTest|Chrome passed four switches, guest restrictions, rollback, retry, reload and Back|
+|Settings|GET and PATCH /me/preferences, POST /auth/logout, PUT /me/devices|Chrome passed preference switches, appearance, language dialog, links and logout including retry. Destinations tracked separately. Native push untested|
+|Edit profile|GET and PATCH /me, username availability, POST /media|Chrome passed load retry, discard, validation, both picker triggers, both saves, retry without duplicate upload and signed WebP retrieval using local disk|
 |Profiles, follows, requests, blocks|PeopleTest, ProfileTest, VisibilityTest, AvatarTest|Pending|
-|Feed, post actions, reports, replies, bookmarks|PostTest|Pending|
+|Saved posts|GET /me/bookmarks, PostTest|Chrome passed empty, failure, retry, second page, open, refresh after removal and Back|
+|Post detail and options|PostTest, GET/PATCH/DELETE /posts/{post}, bookmark, shares, interest, reports, comments and comment likes|Chrome passed text post display, caption edit, delete, save/remove, share tracking with simulated clipboard, all interest choices, report, emoji, comment, reply, like and unlike. Profile and private reply destinations, native sharing and guest paths remain unverified|
+|Post photo viewer|GET /posts/{post} from post detail|Chrome passed opening a two-image post, failed request, retry, close and return. Signed URLs stay out of navigation parameters on this path. Native pinch and swipe unverified|
+|Home feed|GET /feed, PostTest|Partial. Chrome tested retry, pagination, follow, Following filter, like, bookmark, repost, undo, comment and detail navigation. Requests to GET /stories, /reels and /conversations/unread verified. Populated media playback, unread state, remaining controls and physical phones pending|
+|Local development database|PostgreSQL silm on 5432|53 tables verified. Registration, code verification, login, authenticated profile and logout tested with a disposable account. QA remains separate|
+|Profile, Explore and Messages|GET /users/{id}, /me/posts, /me/bookmarks, /me/reposts, /search|Partial. Profile statistics and people suggestions use API data. Social interactions and thread integration incomplete|
 |Story feed, expiry, likes, linked replies|StoryTest|Pending|
 |Reel processing, publication and actions|VideoTest invokes FFmpeg with 100.000 and 100.040 second sources. Storage and queue simulated|Pending|
 |Threads, photo messages, history, typing, receipts, unread, archive|MessagingTest. ReverbTest verifies authorized delivery and outsider rejection on loopback|Pending|

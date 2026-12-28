@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { request } from '../../src/services/api/client';
+import { uploadImage, discardUpload } from '../../src/services/api/media.api';
+import { randomUUID } from 'expo-crypto';
+import { useRef, useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import type { ImageStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
@@ -16,36 +19,82 @@ export default function CreateStoryScreen() {
   const styles = useStyles();
   const [image, setImage] = useState('');
   const [caption, setCaption] = useState('');
-  const addStory = useSocialStore((state) => state.addStory);
+  const signed = useSocialStore((s) => s.isAuthenticated);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const asset = useRef<ImagePicker.ImagePickerAsset | null>(null);
+  const upload = useRef<string | null>(null);
+  const key = useRef('');
+  const lock = useRef(false);
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+  useEffect(
+    () => () => {
+      if (upload.current) void discardUpload(upload.current);
+    },
+    [],
+  );
   const pick = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Photo access needed', 'Allow SILM to access your photos to share a story.');
-      return;
+    if (lock.current) return;
+    setError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError('Allow SILM to access your photos to share a story.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [9, 16],
+        quality: 0.9,
+      });
+      if (!result.canceled) {
+        if (upload.current) void discardUpload(upload.current);
+        upload.current = null;
+        key.current = randomUUID();
+        asset.current = result.assets[0];
+        setImage(result.assets[0].uri);
+      }
+    } catch {
+      setError('Unable to open your photo library.');
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [9, 16],
-      quality: 0.9,
-    });
-    if (!result.canceled) setImage(result.assets[0].uri);
   };
-  const share = () => {
-    if (!image) {
-      Alert.alert('Choose a photo', 'Select a photo from your library to make a story.');
+  const share = async () => {
+    if (lock.current) return;
+    if (!signed) {
+      router.push('/(auth)/sign-in');
       return;
     }
-    addStory(image, caption.trim() || 'A moment from my day.');
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace('/(tabs)');
+    if (!asset.current) {
+      setError('Choose a photo before sharing.');
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      upload.current ??= await uploadImage(asset.current, 'story');
+      await request('/stories', {
+        method: 'POST',
+        body: { client_id: key.current, media_id: upload.current, caption: caption.trim() },
+      });
+      upload.current = null;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace('/(tabs)');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to share story.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   };
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Pressable
           accessibilityLabel="Close story creator"
-          onPress={() => router.back()}
+          disabled={busy}
+          onPress={close}
           style={styles.close}
         >
           <Feather name="x" size={19} color={colors.ink} />
@@ -56,13 +105,13 @@ export default function CreateStoryScreen() {
       {image ? (
         <View style={styles.previewWrap}>
           <Image source={{ uri: image }} contentFit="cover" style={styles.preview as ImageStyle} />
-          <Pressable onPress={pick} style={styles.change}>
+          <Pressable disabled={busy} onPress={pick} style={styles.change}>
             <Feather name="image" size={15} color="#FFFFFF" />
             <Text style={styles.changeText}>Change photo</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={pick} style={styles.picker}>
+        <Pressable disabled={busy} onPress={pick} style={styles.picker}>
           <View style={styles.pickerIcon}>
             <Feather name="image" color={colors.brand} size={22} />
           </View>
@@ -76,6 +125,8 @@ export default function CreateStoryScreen() {
       )}
       <View style={styles.footer}>
         <TextInput
+          accessibilityLabel="Story caption"
+          editable={!busy}
           value={caption}
           onChangeText={setCaption}
           maxLength={160}
@@ -83,7 +134,17 @@ export default function CreateStoryScreen() {
           placeholderTextColor={colors.muted}
           style={styles.caption}
         />
-        <PrimaryButton title="Share story" onPress={share} style={{ marginTop: 13 }} />
+        {!!error && (
+          <Text accessibilityRole="alert" style={{ color: colors.error }}>
+            {error}
+          </Text>
+        )}
+        <PrimaryButton
+          disabled={busy}
+          title={!signed ? 'Sign in' : busy ? 'Sharing…' : 'Share story'}
+          onPress={share}
+          style={{ marginTop: 13 }}
+        />
       </View>
     </SafeAreaView>
   );
