@@ -33,7 +33,9 @@ class SearchController extends Controller
         $pattern = '%'.addcslashes($term, '%_\\').'%';
         $people = User::visibleTo($viewer)->with('profile.avatar');
         if ($viewer) {
-            $people->where('users.id', '<>', $viewer->id);
+            $people->select('users.*')->where('users.id', '<>', $viewer->id)
+                ->selectSub(DB::table('follows')->whereColumn('target_id', 'users.id')->where('user_id', $viewer->id)
+                    ->selectRaw("case when accepted_at is null then 'pending' else 'following' end")->limit(1), 'viewer_relationship');
         }
         if ($term !== '') {
             $people->where(fn ($q) => $q->where('name', 'ilike', $pattern)->orWhere('username', 'ilike', $pattern)

@@ -10,6 +10,56 @@
         }
     ],
     "paths": {
+        "/v1/me/realtime": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "show_activity": {
+                                                    "type": "boolean"
+                                                },
+                                                "user_id": {
+                                                    "type": "string"
+                                                },
+                                                "key": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "port": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "show_activity",
+                                                "user_id",
+                                                "key",
+                                                "port"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/health": {
             "get": {
                 "responses": {
@@ -438,7 +488,7 @@
         },
         "/v1/notifications/read-all": {
             "put": {
-                "operationId": "activity.read_83",
+                "operationId": "activity.read_84",
                 "tags": [
                     "Activity"
                 ],
@@ -481,7 +531,7 @@
         },
         "/v1/notifications/{notification}/read": {
             "put": {
-                "operationId": "activity.read_84",
+                "operationId": "activity.read_85",
                 "tags": [
                     "Activity"
                 ],
@@ -1140,6 +1190,266 @@
                 }
             }
         },
+        "/v1/auth/{provider}/start": {
+            "post": {
+                "operationId": "identity.start",
+                "tags": [
+                    "Identity"
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "web": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "web"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "url": {
+                                                    "type": "string"
+                                                },
+                                                "proof": {
+                                                    "type": "string"
+                                                },
+                                                "return_url": {
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "string"
+                                                        },
+                                                        {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "silm://identity"
+                                                            ]
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "url",
+                                                "proof",
+                                                "return_url"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/v1/auth/{provider}/callback": {
+            "get": {
+                "operationId": "identity.callback_93",
+                "tags": [
+                    "Identity"
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "code",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "303": {
+                        "description": "",
+                        "headers": {
+                            "Location": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "identity.callback_94",
+                "tags": [
+                    "Identity"
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "303": {
+                        "description": "",
+                        "headers": {
+                            "Location": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview."
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/{provider}/nonce": {
             "post": {
                 "operationId": "identity.nonce",
@@ -1207,7 +1517,7 @@
         },
         "/v1/auth/{provider}": {
             "post": {
-                "operationId": "identity.exchange_92",
+                "operationId": "identity.exchange_96",
                 "tags": [
                     "Identity"
                 ],
@@ -8105,6 +8415,9 @@
                     "id": {
                         "type": "string"
                     },
+                    "owned": {
+                        "type": "boolean"
+                    },
                     "author": {
                         "$ref": "#/components/schemas/PersonResource"
                     },
@@ -8139,6 +8452,7 @@
                 },
                 "required": [
                     "id",
+                    "owned",
                     "author",
                     "body",
                     "parent_id",
@@ -8227,6 +8541,16 @@
             "IdentityRequest": {
                 "type": "object",
                 "properties": {
+                    "proof": {
+                        "type": "string",
+                        "minLength": 64,
+                        "maxLength": 64
+                    },
+                    "ticket": {
+                        "type": "string",
+                        "minLength": 64,
+                        "maxLength": 64
+                    },
                     "identity_token": {
                         "type": "string",
                         "maxLength": 10000
@@ -8256,10 +8580,6 @@
                         ]
                     }
                 },
-                "required": [
-                    "identity_token",
-                    "nonce"
-                ],
                 "title": "IdentityRequest"
             },
             "ImageUploadRequest": {
@@ -8388,6 +8708,19 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "relationship": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "none"
+                                ]
+                            }
                         ]
                     },
                     "verified": {
@@ -8639,6 +8972,28 @@
                     "reposts": {
                         "type": "string"
                     },
+                    "owned": {
+                        "type": "boolean"
+                    },
+                    "relationship": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "none"
+                                ]
+                            }
+                        ]
+                    },
+                    "interest": {
+                        "type": "string"
+                    },
+                    "reported": {
+                        "type": "boolean"
+                    },
                     "liked": {
                         "type": "boolean"
                     },
@@ -8666,6 +9021,10 @@
                     "saves",
                     "shares",
                     "reposts",
+                    "owned",
+                    "relationship",
+                    "interest",
+                    "reported",
                     "liked",
                     "saved",
                     "reposted"
@@ -8874,6 +9233,15 @@
                             "null"
                         ]
                     },
+                    "owned": {
+                        "type": "boolean"
+                    },
+                    "duration_ms": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
                     "viewed": {
                         "type": "boolean"
                     },
@@ -8890,6 +9258,8 @@
                     "image",
                     "caption",
                     "place",
+                    "owned",
+                    "duration_ms",
                     "viewed",
                     "liked"
                 ],

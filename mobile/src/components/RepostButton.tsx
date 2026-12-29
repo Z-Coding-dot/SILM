@@ -61,11 +61,13 @@ export function RepostButton({
             name="check"
             color={video ? '#FFF' : colors.activePostIcon}
             size={video ? 12 : 11}
-            style={video && {
-              textShadowColor: '#000',
-              textShadowOffset: { width: 0, height: 0 },
-              textShadowRadius: 2,
-            }}
+            style={
+              video && {
+                textShadowColor: '#000',
+                textShadowOffset: { width: 0, height: 0 },
+                textShadowRadius: 2,
+              }
+            }
           />
         </Animated.View>
       </Animated.View>

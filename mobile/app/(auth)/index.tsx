@@ -1,9 +1,10 @@
+import { useIdentity } from '../../src/services/api/identity';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TextInput, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
@@ -11,7 +12,12 @@ export default function AuthWelcomeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const setGuest = useSocialStore((state) => state.setGuest);
-  const [notice, setNotice] = useState('');
+  const { notice, busy, open } = useIdentity();
+  const [signup, setSignup] = useState(false);
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [accepted, accept] = useState(false);
+  const profile = signup ? { name: name.trim(), username, accepted } : undefined;
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -28,7 +34,8 @@ export default function AuthWelcomeScreen() {
         <Text style={styles.subtitle}>Share everyday moments and stay close to the community.</Text>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setNotice('Google sign-in is unavailable. Please continue with email.')}
+          disabled={busy}
+          onPress={() => open('google', profile)}
           style={styles.provider}
         >
           <FontAwesome5 name="google" size={17} color="#4285F4" />
@@ -36,12 +43,48 @@ export default function AuthWelcomeScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setNotice('Apple sign-in is unavailable. Please continue with email.')}
+          disabled={busy}
+          onPress={() => open('apple', profile)}
           style={styles.provider}
         >
           <FontAwesome5 name="apple" size={19} color={colors.ink} />
           <Text style={styles.providerText}>Continue with Apple</Text>
         </Pressable>
+        <Text style={styles.notice} onPress={() => setSignup(!signup)}>
+          {signup ? 'Use an existing account' : 'Create with a provider'}
+        </Text>
+        {signup && (
+          <View style={{ gap: 10 }}>
+            <TextInput
+              style={[styles.provider, { color: colors.ink, padding: 12 }]}
+              placeholder="Full name"
+              accessibilityLabel="Provider profile name"
+              value={name}
+              maxLength={40}
+              onChangeText={setName}
+            />
+            <TextInput
+              style={[styles.provider, { color: colors.ink, padding: 12 }]}
+              placeholder="Username"
+              accessibilityLabel="Provider username"
+              value={username}
+              maxLength={20}
+              autoCapitalize="none"
+              onChangeText={setUsername}
+            />
+            <Text style={styles.notice} onPress={() => router.push('/terms')}>
+              Read terms
+            </Text>
+            <Text
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: accepted }}
+              style={styles.providerText}
+              onPress={() => accept(!accepted)}
+            >
+              {accepted ? '☑' : '☐'} I accept the terms
+            </Text>
+          </View>
+        )}
         {notice ? (
           <Text accessibilityLiveRegion="polite" style={styles.notice}>
             {notice}

@@ -20,6 +20,9 @@ Route::prefix('v1')->group(function () {
     Route::get('health', fn () => response()->json(['data' => ['status' => 'ok']]));
     Route::get('users/availability', [AccountController::class, 'availability']);
     Route::prefix('auth')->middleware('throttle:account')->group(function () {
+        Route::post('{provider}/start', [IdentityController::class, 'start'])->whereIn('provider', ['google', 'apple']);
+        Route::get('{provider}/callback', [IdentityController::class, 'callback'])->where('provider', 'google');
+        Route::post('{provider}/callback', [IdentityController::class, 'callback'])->where('provider', 'apple');
         Route::post('{provider}/nonce', [IdentityController::class, 'nonce'])->whereIn('provider', ['google', 'apple']);
         Route::post('{provider}', [IdentityController::class, 'exchange'])->whereIn('provider', ['google', 'apple']);
         Route::post('{provider}/link', [IdentityController::class, 'exchange'])->whereIn('provider', ['google', 'apple'])->middleware('auth:sanctum')->name('link-identity');

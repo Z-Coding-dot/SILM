@@ -25,6 +25,11 @@ class RecoveryTest extends TestCase
         Notification::assertNothingSent();
         $user->markEmailAsVerified();
         $this->postJson($path, $body)->assertAccepted()->assertJsonStructure(['data' => ['challenge']]);
+        $initial = $this->postJson($path, $body)->assertAccepted()->json('data.challenge');
+        $this->travel(61)->seconds();
+        $replacement = $this->postJson('/api/v1/auth/resend', ['challenge' => $initial])->assertAccepted()->json('data.challenge');
+        $this->assertNotSame($initial, $replacement);
+        $this->assertDatabaseHas('auth_challenges', ['id' => $replacement, 'user_id' => $user->id]);
         Notification::assertSentTo($user, AccountCode::class);
     }
 }

@@ -15,7 +15,7 @@ async function run() {
     page.on('console', (m) => {
       if (m.type() === 'error') console.log(m.text().slice(0, 105));
     });
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(45000);
     const call = async (method, path, data) => {
       const r = await page.request.fetch(api + path, {
         method,
@@ -58,7 +58,7 @@ async function run() {
     console.log('Story cancel, validation, pick, change, upload, retry and Home refresh passed');
     const id = stories[0].id;
     const viewer = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    viewer.setDefaultTimeout(14000);
+    viewer.setDefaultTimeout(45000);
     await viewer.addInitScript(
       (t) => sessionStorage.setItem('silm.session.v1', t),
       process.env.SILM_VIEWER_TOKEN,
@@ -87,6 +87,44 @@ async function run() {
     await label('Create your story').waitFor();
     assert.equal((await call('GET', '/stories')).length, 0);
     console.log('Owner cancel and deletion passed');
+    const clip = require('node:child_process').execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=red:s=144x256:r=24',
+      '-t',
+      '2',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-movflags',
+      'frag_keyframe+empty_moov',
+      '-f',
+      'mp4',
+      'pipe:1',
+    ]);
+    await label('Create your story').click();
+    const [videoPicker] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      label('Choose story video').click(),
+    ]);
+    await videoPicker.setFiles({ name: 'video.mp4', mimeType: 'video/mp4', buffer: clip });
+    await text('Change video').waitFor();
+    await label('Story caption').fill('Video story');
+    await text('Share story').click();
+    await label('View your story').waitFor();
+    const [published] = await call('GET', '/stories');
+    assert.ok(published.duration_ms > 0 && published.video);
+    assert.equal((await page.request.get(published.video)).status(), 200);
+    await label('View your story').click();
+    await page.locator('video').last().waitFor();
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('video')).some((v) => v.currentTime > 0),
+    );
+    console.log('Video story upload, processing, authorization and playback passed');
   } catch (e) {
     console.error(e.message.slice(-420), (await page.locator('body').innerText()).slice(-300));
     process.exitCode = 1;

@@ -22,6 +22,11 @@ class User extends Authenticatable implements FilamentUser
 {
     use SoftDeletes;
 
+    public function getAuthIdentifierForBroadcasting(): string
+    {
+        return $this->public_id;
+    }
+
     public function profile(): HasOne
     {
         return $this->hasOne(UserProfile::class);

@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useCallback, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, useFocusEffect, router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ImageStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
-import { communityUsers } from '../../src/data/feed';
+import { Connections } from '../../src/components/Connections';
+import { request } from '../../src/services/api/client';
+import { usePages, type PostRow, type Person } from '../../src/services/api/posts.api';
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
@@ -14,15 +16,106 @@ export default function UserProfileScreen() {
   const colors = useColors();
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const person = communityUsers.find((user) => user.id === id) ?? communityUsers[0];
-  const followedIds = useSocialStore((state) => state.followedIds);
-  const toggleFollow = useSocialStore((state) => state.toggleFollow);
-  const allPosts = useSocialStore((state) => state.posts);
-  const posts = useMemo(
-    () => allPosts.filter((post) => post.author.id === person.id),
-    [allPosts, person.id],
+  const signed = useSocialStore((s) => s.isAuthenticated);
+  const handle = useSocialStore((s) => s.username);
+  const path = '/users/' + id;
+  type Profile = {
+    data: Person;
+    meta: {
+      bio: string | null;
+      location: string | null;
+      followers: number;
+      following: number;
+      posts: number;
+      relationship: PostRow['relationship'];
+      can_view: boolean;
+    };
+  };
+  const [profile, setProfile] = useState<Profile>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<'none' | 'confirm' | 'sent'>('none');
+  async function reportUser() {
+    if (!signed) return router.push('/(auth)/sign-in');
+    if (report === 'none') return setReport('confirm');
+    if (busy || report === 'sent') return;
+    setBusy(true);
+    setError('');
+    try {
+      await request('/reports', { method: 'POST', body: { target_type: 'user', target_id: id } });
+      setReport('sent');
+    } catch {
+      setError('Report failed. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const [menu, setMenu] = useState(false);
+  const [confirm, ask] = useState(false);
+  const [list, open] = useState('');
+  const [version, reload] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      setError('');
+      if (version) setMenu(false);
+      request<Profile>(path, { signal: controller.signal })
+        .then((value) => {
+          if (!controller.signal.aborted) setProfile(value);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setProfile(undefined);
+            setError('Profile unavailable. Tap to retry.');
+          }
+        });
+      return () => controller.abort();
+    }, [path, version]),
   );
-  const following = followedIds.includes(person.id);
+  const visible = profile?.meta.can_view && profile.data.id === id;
+  const feed = usePages<PostRow>(path + '/posts', !!visible);
+  if (!profile || profile.data.id !== id)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <Text
+          style={styles.headerName}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+        >
+          Back
+        </Text>
+        <Text style={styles.emptyText} onPress={() => reload((x) => x + 1)}>
+          {error || 'Loading profile…'}
+        </Text>
+      </SafeAreaView>
+    );
+  const { data: person, meta } = profile;
+  if (signed && handle === person.handle) return <Redirect href="/(tabs)/profile" />;
+  const following = meta.relationship !== 'none';
+  const posts = visible ? feed.rows : [];
+  function message() {
+    if (!signed) return router.push('/(auth)/sign-in');
+    router.push({ pathname: '/messages/[id]', params: { id } });
+  }
+  async function change(block = false) {
+    if (!signed) return router.push('/(auth)/sign-in');
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(path + (block ? '/block' : '/follow'), {
+        method: block || !following ? 'PUT' : 'DELETE',
+      });
+      if (block) router.replace('/(tabs)/profile');
+      else {
+        if (following) setProfile(undefined);
+        reload((x) => x + 1);
+      }
+    } catch {
+      setError('Could not update this account. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
@@ -33,7 +126,7 @@ export default function UserProfileScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Message ${person.name}`}
-          onPress={() => router.push({ pathname: '/messages/[id]', params: { id: person.id } })}
+          onPress={message}
           style={styles.back}
         >
           <Feather name="message-circle" size={17} color={colors.ink} />
@@ -51,52 +144,87 @@ export default function UserProfileScreen() {
           <View style={styles.coverOverlay} />
         </View>
         <View style={styles.personTop}>
-          <Avatar uri={person.avatar} size={79} />
+          <Avatar uri={person.avatar ?? ''} size={79} />
           <View style={styles.stats}>
             <View style={styles.stat}>
-              <Text style={styles.statNumber}>{posts.length || 12}</Text>
+              <Text style={styles.statNumber}>{meta.posts}</Text>
               <Text style={styles.statLabel}>posts</Text>
             </View>
-            <View style={styles.stat}>
-              <Text style={styles.statNumber}>842</Text>
+            <Pressable
+              disabled={!visible}
+              onPress={() => (signed ? open('followers') : router.push('/(auth)/sign-in'))}
+              style={styles.stat}
+            >
+              <Text style={styles.statNumber}>{meta.followers}</Text>
               <Text style={styles.statLabel}>followers</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={styles.statNumber}>301</Text>
+            </Pressable>
+            <Pressable
+              disabled={!visible}
+              onPress={() => (signed ? open('following') : router.push('/(auth)/sign-in'))}
+              style={styles.stat}
+            >
+              <Text style={styles.statNumber}>{meta.following}</Text>
               <Text style={styles.statLabel}>following</Text>
-            </View>
+            </Pressable>
           </View>
         </View>
         <Text style={styles.name}>{person.name}</Text>
         <Text style={styles.handle}>@{person.handle}</Text>
-        <Text style={styles.bio}>
-          Finding beauty in everyday moments and sharing them with the people around me. 🌿
-        </Text>
-        <View style={styles.place}>
-          <Feather name="map-pin" size={12} color={colors.brand} />
-          <Text style={styles.placeText}>{person.location}, Afghanistan</Text>
-        </View>
+        {!!meta.bio && <Text style={styles.bio}>{meta.bio}</Text>}
+        {!!meta.location && (
+          <View style={styles.place}>
+            <Feather name="map-pin" size={12} color={colors.brand} />
+            <Text style={styles.placeText}>{meta.location}</Text>
+          </View>
+        )}
         <View style={styles.actions}>
           <Pressable
-            onPress={() => toggleFollow(person.id)}
+            disabled={busy}
+            onPress={() => change()}
             style={[styles.follow, following && styles.following]}
           >
             <Text style={[styles.followText, following && styles.followingText]}>
-              {following ? 'Following' : 'Follow'}
+              {meta.relationship === 'pending' ? 'Requested' : following ? 'Following' : 'Follow'}
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() => router.push({ pathname: '/messages/[id]', params: { id: person.id } })}
-            style={styles.message}
-          >
+          <Pressable onPress={message} style={styles.message}>
             <Feather name="message-circle" size={14} color={colors.ink} />
             <Text style={styles.messageText}>Message</Text>
           </Pressable>
-          <Pressable onPress={() => router.push('/settings')} style={styles.more}>
+          <Pressable
+            accessibilityLabel="Profile options"
+            onPress={() => {
+              setMenu(!menu);
+              ask(false);
+            }}
+            style={styles.more}
+          >
             <Feather name="more-horizontal" size={18} color={colors.ink} />
           </Pressable>
         </View>
-        <Text style={styles.section}>Photos</Text>
+        {!!list && <Connections path={path + '/' + list} title={list} close={() => open('')} />}
+        {menu && (
+          <View style={styles.actions}>
+            <Text style={styles.messageText} onPress={() => router.push('/settings')}>
+              Settings
+            </Text>
+            <Text
+              style={{ color: colors.error }}
+              onPress={() => (confirm ? change(true) : ask(true))}
+            >
+              {confirm ? 'Confirm block' : 'Block account'}
+            </Text>
+            <Text
+              style={styles.messageText}
+              disabled={busy || report === 'sent'}
+              onPress={reportUser}
+            >
+              {report === 'none' ? 'Report' : report === 'confirm' ? 'Send report' : 'Reported'}
+            </Text>
+          </View>
+        )}
+        {!!error && <Text style={{ color: colors.error }}>{error}</Text>}
+        <Text style={styles.section}>Posts</Text>
         <View style={styles.grid}>
           {(posts.length ? posts : []).map((post) => (
             <Pressable
@@ -104,19 +232,37 @@ export default function UserProfileScreen() {
               onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
               style={styles.tile}
             >
-              <Image
-                source={{ uri: post.image }}
-                contentFit="cover"
-                style={styles.tileImage as ImageStyle}
-              />
+              {post.image ? (
+                <Image
+                  source={{ uri: post.image }}
+                  contentFit="cover"
+                  style={styles.tileImage as ImageStyle}
+                />
+              ) : (
+                <Text style={styles.bio}>{post.caption}</Text>
+              )}
             </Pressable>
           ))}
         </View>
-        {posts.length === 0 && (
-          <View style={styles.empty}>
-            <Feather name="image" color={colors.brand} size={20} />
-            <Text style={styles.emptyText}>Their shared moments will appear here.</Text>
-          </View>
+        {!visible ? (
+          <Text style={styles.emptyText}>This account is private.</Text>
+        ) : feed.error ? (
+          <Text style={styles.emptyText} onPress={feed.more}>
+            {feed.error} Retry
+          </Text>
+        ) : feed.loading ? (
+          <Text style={styles.emptyText}>Loading posts…</Text>
+        ) : feed.cursor ? (
+          <Text onPress={feed.more} style={styles.emptyText}>
+            More posts
+          </Text>
+        ) : (
+          posts.length === 0 && (
+            <View style={styles.empty}>
+              <Feather name="image" color={colors.brand} size={20} />
+              <Text style={styles.emptyText}>Their shared moments will appear here.</Text>
+            </View>
+          )
         )}
         <View style={{ height: 30 }} />
       </ScrollView>

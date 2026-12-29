@@ -22,6 +22,8 @@ class ReelResource extends JsonResource
             'thumbnailUri' => $thumbnail ? $disk->temporaryUrl($thumbnail, now()->addMinutes(10)) : null,
             'durationMs' => $video?->duration_ms, 'audioTitle' => $this->audio_title, 'hashtags' => $this->hashtags->pluck('name'),
             'views' => $this->views, 'likes' => $this->likes, 'comments' => $this->comments, 'saves' => $this->bookmarks, 'shares' => $this->shares, 'reposts' => $this->reposts,
+            'owned' => $request->user('sanctum')?->id === $this->user_id, 'relationship' => $this->viewer_relationship ?? 'none',
+            'interest' => $this->viewer_interest, 'reported' => (bool) $this->viewer_reported,
             'liked' => (bool) $this->viewer_likes, 'saved' => (bool) $this->viewer_bookmarks, 'reposted' => (bool) $this->viewer_reposts];
     }
 }

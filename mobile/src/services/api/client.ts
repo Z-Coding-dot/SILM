@@ -8,7 +8,12 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export type Page<T> = { data: T[]; meta: { next_cursor: string | null } };
+export type Page<T> = {
+  data: T[];
+  meta?: { next_cursor: string | null };
+  next_cursor?: string | null;
+  unread?: number;
+};
 type Options = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
   body?: unknown;

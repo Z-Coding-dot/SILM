@@ -15,6 +15,7 @@ export type CommunityReel = {
   likes: number;
   comments: number;
   saves?: number;
+  reposts?: number;
   shares?: number;
   audioTitle: string;
 };

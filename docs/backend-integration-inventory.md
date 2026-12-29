@@ -84,8 +84,9 @@ Server routes and verification evidence are tracked in [API documentation](api-d
 |Home feed|GET /feed, PostTest|Partial. Chrome tested retry, pagination, follow, Following filter, like, bookmark, repost, undo, comment and detail navigation. Requests to GET /stories, /reels and /conversations/unread verified. Populated media playback, unread state, remaining controls and physical phones pending|
 |Local development database|PostgreSQL silm on 5432|53 tables verified. Registration, code verification, login, authenticated profile and logout tested with a disposable account. QA remains separate|
 |Profile, Explore and Messages|GET /users/{id}, /me/posts, /me/bookmarks, /me/reposts, /search|Partial. Profile statistics and people suggestions use API data. Social interactions and thread integration incomplete|
-|Story feed, expiry, likes, linked replies|StoryTest|Pending|
-|Reel processing, publication and actions|VideoTest invokes FFmpeg with 100.000 and 100.040 second sources. Storage and queue simulated|Pending|
+|Story creator and viewer|StoryTest, POST /media, /stories, /stories/{id}/replies, PUT /stories/{id}/view, PUT/DELETE /stories/{id}/like, DELETE /stories/{id}|Chrome passed cancel, validation, pick and replace, retry, Home refresh, direct view, like, unlike, linked reply, unread count and deletion. Native gestures and video playback pending|
+|Create post or Reel|POST /media, /media/videos, /posts, /reels and GET /media/{id}|Chrome passed text, two cropped images, location, audience, retry and video publication with cover. Native media picker pending|
+|Reel processing, publication and actions|VideoTest invokes FFmpeg with 100.000 and 100.040 second sources. Storage simulated. Separate database worker test processes an actual queued clip|Pending|
 |Threads, photo messages, history, typing, receipts, unread, archive|MessagingTest. ReverbTest verifies authorized delivery and outsider rejection on loopback|Pending|
 |Activity, notification preferences and Expo tokens|ActivityTest with fake Expo responses|Pending|
 |Explore users, posts, reels, tags and six topic filters|SearchTest covers account matches, topic filters, tags and privacy|Pending|

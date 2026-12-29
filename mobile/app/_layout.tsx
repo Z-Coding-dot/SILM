@@ -1,7 +1,9 @@
+import * as WebBrowser from 'expo-web-browser';
 import { useDeviceNotifications } from '../src/services/api/devices';
 import { onInvalidSession } from '../src/services/api/client';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
-import { useEffect } from 'react';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
+import { useStartup } from '../src/services/api/useStartup';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Appearance, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import '../global.css';
@@ -14,11 +16,20 @@ export {
   ErrorBoundary,
 } from 'expo-router';
 
+if (Platform.OS === 'web' && typeof window !== 'undefined' && window.opener)
+  WebBrowser.maybeCompleteAuthSession();
 export const unstable_settings = {
   anchor: 'index',
 };
 
 export default function RootLayout() {
+  const [firstPath] = useState(usePathname());
+  const hydrated = useSyncExternalStore(
+    useSocialStore.persist.onFinishHydration,
+    useSocialStore.persist.hasHydrated,
+    () => false,
+  );
+  useStartup(hydrated && firstPath !== '/', 0);
   useDeviceNotifications();
   useEffect(
     () =>

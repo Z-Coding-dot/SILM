@@ -1,9 +1,13 @@
+import { useIdentity } from '../src/services/api/identity';
+import { request } from '../src/services/api/client';
+import { tokenStore } from '../src/services/api/token';
 import { usePreferences } from '../src/services/api/preferences.api';
 import { logout as revokeSession } from '../src/services/api/auth.api';
 import { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
+  TextInput,
   Platform,
   Modal,
   Pressable,
@@ -52,11 +56,14 @@ function SettingsRow({
 export default function SettingsScreen() {
   const colors = useColors();
   const styles = useStyles();
+  const [deleting, remove] = useState(false);
+  const [password, setPassword] = useState('');
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const signOut = useSocialStore((state) => state.signOut);
   const preferences = useSocialStore((state) => state.preferences);
   const account = usePreferences();
+  const identity = useIdentity(true);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -66,14 +73,25 @@ export default function SettingsScreen() {
     setLeaving(true);
     setLogoutError('');
     try {
-      await revokeSession();
+      if (deleting) {
+        await request('/me', { method: 'DELETE', body: { password, confirm: true } });
+        await tokenStore.clear();
+        setPassword('');
+      } else await revokeSession();
     } catch {
       setLeaving(false);
-      setLogoutError('Unable to sign out. Check your connection and try again.');
+      setLogoutError(
+        deleting
+          ? 'Deletion failed. Check your password and connection.'
+          : 'Unable to sign out. Check your connection and try again.',
+      );
       return;
     }
     signOut();
-    setLogoutOpen(false);
+    {
+      setPassword('');
+      setLogoutOpen(false);
+    }
     router.replace('/(auth)/sign-in');
   };
   return (
@@ -108,6 +126,17 @@ export default function SettingsScreen() {
             subtitle="Password and sign-in options"
             onPress={() => router.push('/(auth)/forgot-password')}
           />
+          <SettingsRow
+            icon="link"
+            title="Link Google account"
+            onPress={() => identity.open('google')}
+          />
+          <SettingsRow
+            icon="link"
+            title="Link Apple account"
+            onPress={() => identity.open('apple')}
+          />
+          {!!identity.notice && <Text style={styles.rowSub}>{identity.notice}</Text>}
         </View>
         <Text style={styles.section}>PREFERENCES</Text>
         <Text accessibilityLiveRegion="polite" style={styles.rowSub}>
@@ -198,12 +227,24 @@ export default function SettingsScreen() {
         <Pressable
           onPress={() => {
             setLogoutError('');
+            remove(false);
             setLogoutOpen(true);
           }}
           style={styles.logout}
         >
           <Feather name="log-out" color="#B9574A" size={16} />
           <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+        <Pressable
+          style={styles.logout}
+          onPress={() => {
+            setPassword('');
+            setLogoutError('');
+            remove(true);
+            setLogoutOpen(true);
+          }}
+        >
+          <Text style={styles.logoutText}>Delete account</Text>
         </Pressable>
         <Text style={styles.footer}>MADE WITH CARE FOR THE COMMUNITY</Text>
         <View style={{ height: 30 }} />
@@ -231,7 +272,10 @@ export default function SettingsScreen() {
         visible={logoutOpen}
         animationType="fade"
         onRequestClose={() => {
-          if (!leaving) setLogoutOpen(false);
+          if (!leaving) {
+            setPassword('');
+            setLogoutOpen(false);
+          }
         }}
       >
         <View style={styles.modalBackdrop}>
@@ -239,22 +283,59 @@ export default function SettingsScreen() {
             <View style={styles.modalIcon}>
               <Feather name="log-out" size={19} color="#B9574A" />
             </View>
-            <Text style={styles.modalTitle}>Log out of SILM?</Text>
-            <Text style={styles.modalText}>You can come back to your community any time.</Text>
+            <Text style={styles.modalTitle}>
+              {deleting ? 'Delete your account?' : 'Log out of SILM?'}
+            </Text>
+            <Text style={styles.modalText}>
+              {deleting
+                ? 'Your account will be hidden and all sessions revoked. You cannot undo this in the app. Enter your password to confirm.'
+                : 'You can come back to your community any time.'}
+            </Text>
+            {deleting && (
+              <TextInput
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="current-password"
+                accessibilityLabel="Confirm password"
+                placeholder="Password"
+                style={{
+                  color: colors.ink,
+                  padding: 12,
+                  width: '100%',
+                  borderWidth: 1,
+                  borderColor: colors.muted,
+                  borderRadius: 12,
+                }}
+                value={password}
+                onChangeText={setPassword}
+              />
+            )}
+
             {!!logoutError && (
               <Text accessibilityRole="alert" style={styles.logoutText}>
                 {logoutError}
               </Text>
             )}
             <PrimaryButton
-              disabled={leaving}
-              title={leaving ? 'Signing out...' : 'Log out'}
+              disabled={leaving || (deleting && !password)}
+              title={
+                deleting
+                  ? leaving
+                    ? 'Deleting…'
+                    : 'Confirm deletion'
+                  : leaving
+                    ? 'Signing out...'
+                    : 'Log out'
+              }
               onPress={logout}
               style={{ width: '100%', marginTop: 18, backgroundColor: '#B9574A' }}
             />
             <Pressable
               disabled={leaving}
-              onPress={() => setLogoutOpen(false)}
+              onPress={() => {
+                setPassword('');
+                setLogoutOpen(false);
+              }}
               style={styles.cancel}
             >
               <Text style={styles.cancelText}>Stay here</Text>

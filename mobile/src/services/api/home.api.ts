@@ -3,6 +3,7 @@ import { useIsFocused } from 'expo-router';
 import { useSocialStore } from '../../store/useSocialStore';
 import type { CommunityReel } from '../../types/reel';
 import type { CommunityStory } from '../../types/social';
+import { useLive } from './live';
 import { request } from './client';
 import { type Person, usePages } from './posts.api';
 
@@ -31,6 +32,9 @@ export function useHomeMedia(signed: boolean) {
   const [version, reload] = useState(0);
   const [unread, setUnread] = useState(false);
   const [failed, setFailed] = useState(false);
+  useLive(signed ? 'user' : null, (event) => {
+    if (event === 'notification.created' || event === 'connected') reload((v) => v + 1);
+  });
   const focused = useIsFocused();
   useEffect(() => {
     if (!signed || !focused) return;
@@ -57,7 +61,6 @@ export function useHomeMedia(signed: boolean) {
         caption: s.caption ?? '',
         place: s.place ?? '',
       })),
-      likedStoryIds: storyPage.rows.filter((s) => s.liked).map((s) => s.id),
     });
   }, [storyPage.rows, storyPage.loading, storyPage.error]);
   useEffect(() => {
@@ -71,9 +74,6 @@ export function useHomeMedia(signed: boolean) {
         caption: r.caption ?? '',
         audioTitle: r.audioTitle ?? '',
       })),
-      likedReelIds: rows.filter((r) => r.liked).map((r) => r.id),
-      savedReelIds: rows.filter((r) => r.saved).map((r) => r.id),
-      repostedReelIds: rows.filter((r) => r.reposted).map((r) => r.id),
     });
   }, [reelPage.rows, reelPage.error, reelPage.loading]);
   return {

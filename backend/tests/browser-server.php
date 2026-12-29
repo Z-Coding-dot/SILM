@@ -17,6 +17,9 @@ $app->afterBootstrapping(LoadConfiguration::class, function ($app) {
     if ($app['config']->get('database.connections.pgsql.database') !== 'silm_test') {
         throw new RuntimeException('QA database required.');
     }
+    if (env('SILM_BROWSER_REVERB', false)) {
+        $app['config']->set('broadcasting.default', 'reverb');
+    }
     $app['config']->set('filesystems.disks.local.root', storage_path('framework/testing/browser-media'));
 });
 $app->booted(fn () => Storage::set('s3', Storage::disk('local')));
