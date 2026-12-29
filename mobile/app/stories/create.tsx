@@ -1,5 +1,11 @@
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { request } from '../../src/services/api/client';
-import { uploadImage, discardUpload } from '../../src/services/api/media.api';
+import {
+  uploadImage,
+  discardUpload,
+  uploadVideo,
+  waitForVideo,
+} from '../../src/services/api/media.api';
 import { randomUUID } from 'expo-crypto';
 import { useRef, useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
@@ -14,10 +20,24 @@ import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { useSocialStore } from '../../src/store/useSocialStore';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
+function Preview({ uri }: { uri: string }) {
+  const styles = useStyles();
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.play();
+  });
+  return (
+    <VideoView player={player} nativeControls={false} contentFit="cover" style={styles.preview} />
+  );
+}
 export default function CreateStoryScreen() {
   const colors = useColors();
   const styles = useStyles();
   const [image, setImage] = useState('');
+  const [video, setVideo] = useState(false);
+  const [stage, setStage] = useState('');
+  const job = useRef<AbortController | null>(null);
   const [caption, setCaption] = useState('');
   const signed = useSocialStore((s) => s.isAuthenticated);
   const [error, setError] = useState('');
@@ -29,11 +49,12 @@ export default function CreateStoryScreen() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   useEffect(
     () => () => {
+      job.current?.abort();
       if (upload.current) void discardUpload(upload.current);
     },
     [],
   );
-  const pick = async () => {
+  const pick = async (movie = false) => {
     if (lock.current) return;
     setError('');
     try {
@@ -43,8 +64,8 @@ export default function CreateStoryScreen() {
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
+        mediaTypes: movie ? ['videos'] : ['images'],
+        allowsEditing: !movie,
         aspect: [9, 16],
         quality: 0.9,
       });
@@ -52,6 +73,7 @@ export default function CreateStoryScreen() {
         if (upload.current) void discardUpload(upload.current);
         upload.current = null;
         key.current = randomUUID();
+        setVideo(movie);
         asset.current = result.assets[0];
         setImage(result.assets[0].uri);
       }
@@ -73,9 +95,24 @@ export default function CreateStoryScreen() {
     setBusy(true);
     setError('');
     try {
-      upload.current ??= await uploadImage(asset.current, 'story');
+      const controller = new AbortController();
+      job.current = controller;
+      setStage('Uploading…');
+      upload.current ??= video
+        ? await uploadVideo(asset.current, 'story_video')
+        : await uploadImage(asset.current, 'story');
+      if (controller.signal.aborted) {
+        void discardUpload(upload.current);
+        return;
+      }
+      if (video) {
+        setStage('Processing video…');
+        await waitForVideo(upload.current, controller.signal);
+      }
+      setStage('Sharing…');
       await request('/stories', {
         method: 'POST',
+        signal: controller.signal,
         body: { client_id: key.current, media_id: upload.current, caption: caption.trim() },
       });
       upload.current = null;
@@ -104,14 +141,22 @@ export default function CreateStoryScreen() {
       </View>
       {image ? (
         <View style={styles.previewWrap}>
-          <Image source={{ uri: image }} contentFit="cover" style={styles.preview as ImageStyle} />
-          <Pressable disabled={busy} onPress={pick} style={styles.change}>
+          {video ? (
+            <Preview uri={image} />
+          ) : (
+            <Image
+              source={{ uri: image }}
+              contentFit="cover"
+              style={styles.preview as ImageStyle}
+            />
+          )}
+          <Pressable disabled={busy} onPress={() => pick()} style={styles.change}>
             <Feather name="image" size={15} color="#FFFFFF" />
-            <Text style={styles.changeText}>Change photo</Text>
+            <Text style={styles.changeText}>{video ? 'Use photo' : 'Change photo'}</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable disabled={busy} onPress={pick} style={styles.picker}>
+        <Pressable disabled={busy} onPress={() => pick()} style={styles.picker}>
           <View style={styles.pickerIcon}>
             <Feather name="image" color={colors.brand} size={22} />
           </View>
@@ -124,6 +169,13 @@ export default function CreateStoryScreen() {
         </Pressable>
       )}
       <View style={styles.footer}>
+        <Pressable
+          accessibilityLabel="Choose story video"
+          disabled={busy}
+          onPress={() => pick(true)}
+        >
+          <Text style={styles.pickText}>{video ? 'Change video' : 'Choose a video'}</Text>
+        </Pressable>
         <TextInput
           accessibilityLabel="Story caption"
           editable={!busy}
@@ -141,7 +193,7 @@ export default function CreateStoryScreen() {
         )}
         <PrimaryButton
           disabled={busy}
-          title={!signed ? 'Sign in' : busy ? 'Sharing…' : 'Share story'}
+          title={!signed ? 'Sign in' : busy ? stage : 'Share story'}
           onPress={share}
           style={{ marginTop: 13 }}
         />

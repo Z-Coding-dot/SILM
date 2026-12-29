@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -18,11 +18,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
-import { communityUsers } from '../../src/data/feed';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { useChat } from '../../src/services/api/chat';
+import { usePages, type PostRow } from '../../src/services/api/posts.api';
+import type { Reel } from '../../src/services/api/reels.api';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
-
-const EMPTY_MESSAGES: ReturnType<typeof useSocialStore.getState>['messages'][string] = [];
 
 function ChatPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
   const { width } = useWindowDimensions();
@@ -43,7 +42,7 @@ function ChatPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
 }
 
 function ReelAttachment({ id }: { id: string }) {
-  const reel = useSocialStore((s) => s.reels.find((item) => item.id === id));
+  const reel = usePages<Reel>('/reels/' + id, true, true).rows[0];
   if (!reel) return <Text style={{ color: '#FFF' }}>Reel unavailable</Text>;
   return (
     <Pressable
@@ -76,36 +75,39 @@ export default function ChatScreen() {
     reelId?: string;
   }>();
   const [replying, setReplying] = useState(Boolean(postId || reelId));
-  const postCaption = useSocialStore((s) =>
-    s.posts.find((p) => p.id === postId && p.author.id === id)?.caption,
-  );
-  const reel = useSocialStore((s) =>
-    replying && !postId ? s.reels.find((r) => r.id === reelId && r.creator.id === id) : undefined,
-  );
-  const context = reel
-    ? 'Reel: ' + (reel.caption || reel.creator.name).slice(0, 120)
-    : replying && postCaption ? 'Post: ' + postCaption.slice(0, 120) : '';
-  const person = communityUsers.find((user) => user.id === id);
-  const [draft, setDraft] = useState('');
+  const chat = useChat(id, replying ? postId : undefined, replying ? reelId : undefined);
+  const { peer: person, draft, history } = chat;
+  const reel = usePages<Reel>('/reels/' + reelId, replying && !!reelId, true).rows[0];
+  const post = usePages<PostRow>('/posts/' + postId, replying && !!postId, true).rows[0];
+  const context = replying
+    ? reelId
+      ? 'Reel: ' + (reel?.caption ?? 'Private reply')
+      : 'Post: ' + (post?.caption ?? 'Private reply')
+    : '';
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
-  const messages = useSocialStore((state) => state.messages[id] ?? EMPTY_MESSAGES);
-  const sendMessage = useSocialStore((state) => state.sendMessage);
-  const sendPhotoMessage = useSocialStore((state) => state.sendPhotoMessage);
-  const markMessagesRead = useSocialStore((state) => state.markMessagesRead);
-  useEffect(() => {
-    if (person) markMessagesRead(id);
-  }, [id, markMessagesRead, person]);
-  if (!person) return <Redirect href="/messages" />;
-  const send = () => {
-    const content = draft.trim();
-    if (!content) return;
-    sendMessage(id, postId && context ? context + '\n' + content : content, reel?.id);
-    setReplying(false);
-    setDraft('');
+  const messages = [...history.rows].reverse();
+  if (!person)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <Text
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}
+          style={styles.name}
+        >
+          Back to messages
+        </Text>
+        <Text style={styles.hello} onPress={chat.retry}>
+          {chat.error ? chat.error + ' Retry' : 'Loading conversation…'}
+        </Text>
+      </SafeAreaView>
+    );
+  const send = async () => {
+    if (await chat.send(chat.photo)) setReplying(false);
   };
   const attachPhoto = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
+    if (
+      Platform.OS !== 'web' &&
+      !(await ImagePicker.requestMediaLibraryPermissionsAsync()).granted
+    ) {
       Alert.alert(
         'Photo access needed',
         'Allow SILM to access your photos to share one in this conversation.',
@@ -118,8 +120,7 @@ export default function ChatScreen() {
       quality: 1,
     });
     if (!result.canceled) {
-      sendPhotoMessage(id, result.assets[0].uri, reel?.id);
-      setReplying(false);
+      if (await chat.send(result.assets[0])) setReplying(false);
     }
   };
   return (
@@ -142,10 +143,20 @@ export default function ChatScreen() {
             onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } })}
             style={styles.profileLink}
           >
-            <Avatar uri={person.avatar} size={40} />
+            <Avatar uri={person.avatar ?? ''} size={40} />
             <View style={styles.person}>
               <Text style={styles.name}>{person.name}</Text>
-              <Text style={styles.status}>Usually replies soon</Text>
+              <Text style={styles.status}>
+                {chat.typing
+                  ? 'Typing…'
+                  : chat.online
+                    ? 'Online in chat'
+                    : chat.state === 'live'
+                      ? 'Connected'
+                      : chat.state === 'connecting'
+                        ? 'Connecting…'
+                        : 'Offline'}
+              </Text>
             </View>
           </Pressable>
           <Pressable
@@ -161,28 +172,57 @@ export default function ChatScreen() {
           ref={list}
           style={{ flex: 1 }}
           onLayout={showLatest}
-          onContentSizeChange={showLatest}
+          onContentSizeChange={messages.length <= 40 ? showLatest : undefined}
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
           <View style={styles.day}>
             <View style={styles.dayLine} />
-            <Text style={styles.dayLabel}>TODAY</Text>
+            <Text style={styles.dayLabel}>{messages.length ? 'MESSAGES' : 'CHAT'}</Text>
             <View style={styles.dayLine} />
           </View>
-          <Text style={styles.hello}>A good conversation starts anywhere.</Text>
+          {history.error ? (
+            <Text onPress={history.refresh} style={styles.hello}>
+              {history.error} Retry
+            </Text>
+          ) : history.loading ? (
+            <Text style={styles.hello}>Loading messages…</Text>
+          ) : history.cursor ? (
+            <Text onPress={history.more} style={styles.hello}>
+              Earlier messages
+            </Text>
+          ) : (
+            !messages.length && (
+              <Text style={styles.hello}>A good conversation starts anywhere.</Text>
+            )
+          )}
           {messages.map((message) => (
             <View key={message.id} style={[styles.bubbleWrap, message.mine && styles.mineWrap]}>
               <View style={[styles.bubble, message.mine ? styles.mineBubble : styles.theirBubble]}>
-                {message.reelId && <ReelAttachment id={message.reelId} />}
-                {message.image ? (
-                  <ChatPhoto uri={message.image} onOpen={() => setOpenPhoto(message.image ?? null)} />
-                ) : (
-                  <Text style={[styles.bubbleText, message.mine && { color: '#FFFFFF' }]}>
-                    {message.text}
+                {message.reel_id && <ReelAttachment id={message.reel_id} />}
+                {message.post_id && (
+                  <Text
+                    style={styles.bubbleText}
+                    onPress={() =>
+                      router.push({ pathname: '/post/[id]', params: { id: message.post_id! } })
+                    }
+                  >
+                    View post
+                  </Text>
+                )}
+                {message.story_id && <Text style={styles.bubbleText}>Story reply</Text>}
+                {message.attachments.map((a) => (
+                  <ChatPhoto key={a.url} uri={a.url} onOpen={() => setOpenPhoto(a.url)} />
+                ))}
+                {message.body && (
+                  <Text style={[styles.bubbleText, message.mine && { color: '#FFF' }]}>
+                    {message.body}
                   </Text>
                 )}
               </View>
-              <Text style={styles.time}>{message.time}</Text>
+              <Text style={styles.time}>
+                {new Date(message.created_at).toLocaleString()}
+                {message.mine && message.read_at ? ' · Read' : ''}
+              </Text>
             </View>
           ))}
         </ScrollView>
@@ -201,7 +241,10 @@ export default function ChatScreen() {
                 accessibilityLabel="Play original reel"
                 onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
               >
-                <Image source={{ uri: reel.thumbnailUri }} style={{ width: 36, height: 48, borderRadius: 6 }} />
+                <Image
+                  source={{ uri: reel.thumbnailUri }}
+                  style={{ width: 36, height: 48, borderRadius: 6 }}
+                />
               </Pressable>
             ) : (
               <Feather name="corner-up-left" size={16} color={colors.brandDeep} />
@@ -218,14 +261,37 @@ export default function ChatScreen() {
             </Pressable>
           </View>
         ) : null}
+        {!!chat.error && (
+          <Text
+            style={{ color: colors.error }}
+            onPress={() => {
+              chat.retry();
+              void history.refresh();
+            }}
+          >
+            {chat.error} Refresh
+          </Text>
+        )}
+        {chat.photo && !chat.busy && (
+          <Text style={styles.name} onPress={() => chat.setPhoto(undefined)}>
+            Photo ready · Remove
+          </Text>
+        )}
         <View style={styles.composer}>
-          <Pressable accessibilityLabel="Add photo" onPress={attachPhoto} style={styles.attach}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add photo"
+            disabled={chat.busy}
+            onPress={() => attachPhoto().catch(() => chat.setError('Could not open photos.'))}
+            style={styles.attach}
+          >
             <Feather name="plus" size={18} color={colors.brand} />
           </Pressable>
           <TextInput
             autoFocus={!!context}
             value={draft}
-            onChangeText={setDraft}
+            editable={!chat.busy}
+            onChangeText={chat.change}
             placeholder="Write a message…"
             placeholderTextColor={colors.muted}
             style={styles.input}
@@ -237,8 +303,8 @@ export default function ChatScreen() {
           <Pressable
             accessibilityLabel="Send message"
             onPress={send}
-            disabled={!draft.trim()}
-            style={[styles.send, !draft.trim() && { opacity: 0.45 }]}
+            disabled={chat.busy || (!draft.trim() && !chat.photo)}
+            style={[styles.send, !draft.trim() && !chat.photo && { opacity: 0.45 }]}
           >
             <Feather name="arrow-up" size={17} color="#FFFFFF" />
           </Pressable>

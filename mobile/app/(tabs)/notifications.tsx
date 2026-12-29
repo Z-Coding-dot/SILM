@@ -4,27 +4,108 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { useState, useRef } from 'react';
+import { useLive } from '../../src/services/api/live';
+import { request } from '../../src/services/api/client';
+import { type Person, type PostRow, usePages } from '../../src/services/api/posts.api';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
-const notificationIcon = {
-  like: 'heart',
-  follow: 'user-plus',
-  comment: 'message-circle',
-  mention: 'at-sign',
-  story: 'aperture',
-} as const;
-
+type Activity = {
+  id: string;
+  kind: string;
+  user: Person;
+  target_type: string;
+  target_id: string;
+  created_at: string;
+  read: boolean;
+  relationship: PostRow['relationship'];
+};
+const labels: Record<string, string> = {
+  follow: 'started following you',
+  follow_request: 'requested to follow you',
+  follow_accepted: 'accepted your follow request',
+  like: 'liked your',
+  comment: 'commented on your',
+  reply: 'replied to your comment',
+  mention: 'mentioned you in a',
+  message: 'sent you a message',
+  story_like: 'liked your story',
+  story_reply: 'replied to your story',
+};
 export default function NotificationsScreen() {
   const colors = useColors();
   const styles = useStyles();
-  const notifications = useSocialStore((state) => state.notifications);
-  const followedIds = useSocialStore((state) => state.followedIds);
-  const toggleFollow = useSocialStore((state) => state.toggleFollow);
-  const markRead = useSocialStore((state) => state.markNotificationsRead);
-  const markNotificationRead = useSocialStore((state) => state.markNotificationRead);
-  const stories = useSocialStore((state) => state.stories);
-  const unreadCount = notifications.filter((notification) => !notification.read).length;
+  const page = usePages<Activity>('/notifications');
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const unreadCount = page.unread;
+  useLive('user', (event) => {
+    if (event === 'connected' || event === 'notification.created') void page.refresh();
+  });
+  const run = async (fn: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
+    setError('');
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      lock.current = false;
+    }
+  };
+  const markRead = (item?: Activity) =>
+    run(async () => {
+      if (!item || !item.read) {
+        const { data } = await request<{ data: { unread: number } }>(
+          item ? '/notifications/' + item.id + '/read' : '/notifications/read-all',
+          { method: 'PUT' },
+        );
+        page.setUnread(data.unread);
+        page.setRows((old) =>
+          old.map((n) => (!item || n.id === item.id ? { ...n, read: true } : n)),
+        );
+      }
+      if (!item) return;
+      const id = item.target_id;
+      switch (item.target_type) {
+        case 'reel':
+          router.push({ pathname: '/reels/[id]', params: { id } });
+          break;
+        case 'story':
+          router.push({ pathname: '/stories/[id]', params: { id } });
+          break;
+        case 'post':
+          router.push({ pathname: '/post/[id]', params: { id } });
+          break;
+        case 'conversation':
+          router.push({ pathname: '/messages/[id]', params: { id: item.user.id, thread: id } });
+          break;
+        default:
+          router.push({ pathname: '/user/[id]', params: { id: item.user.id } });
+      }
+    });
+  const follow = (n: Activity) =>
+    run(async () => {
+      const { data } = await request<{ data: { state: Activity['relationship'] } }>(
+        '/users/' + n.user.id + '/follow',
+        { method: n.relationship === 'none' ? 'PUT' : 'DELETE' },
+      );
+      page.setRows((rows) =>
+        rows.map((x) => (x.user.id === n.user.id ? { ...x, relationship: data.state } : x)),
+      );
+    });
+  const resolve = (n: Activity, accept: boolean) =>
+    run(async () => {
+      await request('/me/follow-requests/' + n.user.id, { method: accept ? 'PUT' : 'DELETE' });
+      await page.refresh();
+    });
+  const remove = (n: Activity) =>
+    run(async () => {
+      await request('/notifications/' + n.id, { method: 'DELETE' });
+      page.setRows((old) => old.filter((x) => x.id !== n.id));
+      if (!n.read) page.setUnread((x) => Math.max(0, x - 1));
+    });
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title="Activity" subtitle="A little love from your community" />
@@ -35,79 +116,108 @@ export default function NotificationsScreen() {
             accessibilityRole="button"
             accessibilityState={{ disabled: unreadCount === 0 }}
             disabled={unreadCount === 0}
-            onPress={markRead}
+            onPress={() => markRead()}
             style={styles.unread}
           >
             <Feather name={unreadCount ? 'check' : 'check-circle'} size={12} color={colors.brand} />
             <Text style={styles.unreadText}>{unreadCount ? 'Mark all read' : 'All caught up'}</Text>
           </Pressable>
         </View>
-        {notifications.map((notification) => (
-          <Pressable
-            key={notification.id}
-            onPress={() => {
-              markNotificationRead(notification.id);
-              if (
-                notification.postId ||
-                notification.kind === 'like' ||
-                notification.kind === 'comment'
-              ) {
-                router.push({
-                  pathname: '/post/[id]',
-                  params: { id: notification.postId ?? 'p1' },
-                });
-              } else if (
-                notification.kind === 'story' &&
-                stories.some((story) => story.id === notification.user.id)
-              ) {
-                router.push({ pathname: '/stories/[id]', params: { id: notification.user.id } });
-              } else {
-                router.push({ pathname: '/user/[id]', params: { id: notification.user.id } });
-              }
-            }}
-            style={[styles.item, !notification.read && styles.unreadItem]}
-          >
-            <View style={styles.avatarWrap}>
-              <Avatar uri={notification.user.avatar} size={48} />
-              <View style={[styles.badge, notification.kind === 'like' && styles.likeBadge]}>
-                <Feather name={notificationIcon[notification.kind]} size={11} color="#FFFFFF" />
+        {!!error && (
+          <Text accessibilityRole="alert" style={{ color: colors.error }}>
+            {error}
+          </Text>
+        )}
+        {page.rows.map((n) => (
+          <View key={n.id} style={[styles.item, !n.read && styles.unreadItem]}>
+            <Pressable
+              accessibilityLabel={'Open ' + n.kind + ' from ' + n.user.name}
+              onPress={() => markRead(n)}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+            >
+              <View style={styles.avatarWrap}>
+                <Avatar uri={n.user.avatar ?? ''} size={48} />
+                <View style={[styles.badge, n.kind.includes('like') && styles.likeBadge]}>
+                  <Feather
+                    name={
+                      n.kind.includes('follow')
+                        ? 'user-plus'
+                        : n.kind.includes('like')
+                          ? 'heart'
+                          : n.kind === 'mention'
+                            ? 'at-sign'
+                            : 'message-circle'
+                    }
+                    size={11}
+                    color="#fff"
+                  />
+                </View>
               </View>
-            </View>
-            <View style={styles.copy}>
-              <Text style={styles.message}>
-                <Text style={styles.person}>{notification.user.name} </Text>
-                {notification.detail}
-              </Text>
-              <Text style={styles.time}>{notification.time}</Text>
-            </View>
-            {notification.kind === 'follow' ? (
-              <Pressable
-                onPress={(event) => {
-                  event.stopPropagation();
-                  toggleFollow(notification.user.id);
-                }}
-                style={styles.followTag}
-              >
+              <View style={styles.copy}>
+                <Text style={styles.message}>
+                  <Text style={styles.person}>{n.user.name} </Text>
+                  {labels[n.kind] ?? 'interacted with you'}
+                  {['like', 'comment', 'mention'].includes(n.kind) ? ' ' + n.target_type : ''}
+                </Text>
+                <Text style={styles.time}>{new Date(n.created_at).toLocaleString()}</Text>
+              </View>
+            </Pressable>
+            {n.kind === 'follow' && (
+              <Pressable onPress={() => follow(n)} style={styles.followTag}>
                 <Text style={styles.followTagText}>
-                  {followedIds.includes(notification.user.id) ? 'Following' : 'Follow back'}
+                  {n.relationship === 'none'
+                    ? 'Follow back'
+                    : n.relationship === 'pending'
+                      ? 'Requested'
+                      : 'Following'}
                 </Text>
               </Pressable>
-            ) : notification.kind === 'like' || notification.kind === 'comment' ? (
-              <View style={styles.postThumb}>
-                <Feather
-                  name={notification.kind === 'like' ? 'image' : 'message-square'}
-                  size={16}
-                  color={colors.brand}
-                />
+            )}
+            {n.kind === 'follow_request' ? (
+              <View style={{ gap: 3 }}>
+                {['Accept', 'Decline'].map((label) => (
+                  <Pressable
+                    key={label}
+                    style={styles.followTag}
+                    onPress={() => resolve(n, label === 'Accept')}
+                  >
+                    <Text style={styles.followTagText}>{label}</Text>
+                  </Pressable>
+                ))}
               </View>
             ) : (
-              <Feather name="chevron-right" size={17} color="#A3ADA5" />
+              <Pressable
+                accessibilityLabel="Dismiss notification"
+                hitSlop={8}
+                onPress={() => remove(n)}
+              >
+                <Feather name="x" size={16} color={colors.secondary} />
+              </Pressable>
             )}
-          </Pressable>
+          </View>
         ))}
         <View style={styles.footer}>
-          <Feather name="check-circle" color={colors.brand} size={17} />
-          <Text style={styles.footerText}>You’re all caught up</Text>
+          {page.loading ? (
+            <Text style={styles.footerText}>Loading activity…</Text>
+          ) : page.error || page.cursor ? (
+            <Pressable
+              onPress={
+                page.error === 'Sign in to continue.'
+                  ? () => router.push('/(auth)/sign-in')
+                  : page.more
+              }
+            >
+              <Text style={styles.footerText}>{page.error || 'Load more'}</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.footerText}>
+              {!page.rows.length
+                ? 'No activity yet'
+                : unreadCount
+                  ? unreadCount + ' unread'
+                  : 'You’re all caught up'}
+            </Text>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

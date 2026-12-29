@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import {
   tabBarOffset,
@@ -12,8 +12,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
-import { usePeople } from '../../src/services/api/posts.api';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { useSearch } from '../../src/services/api/search';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 import { ReelPreview } from '../../src/components/reels/ReelPreview';
 
@@ -37,46 +36,11 @@ export default function ExploreScreen() {
   ] as const;
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState('');
-  const allPosts = useSocialStore((s) => s.posts);
-  const hidden = useSocialStore((s) => s.hiddenPostIds);
-  const posts = useMemo(() => allPosts.filter((p) => !hidden.includes(p.id)), [allPosts, hidden]);
-  const reels = useSocialStore((state) => state.reels);
-  const followedIds = useSocialStore((state) => state.followedIds);
-  const toggleFollow = useSocialStore((state) => state.toggleFollow);
-  const { people: people, failed } = usePeople(query);
-  const matchingPosts = useMemo(
-    () =>
-      posts.filter((post) =>
-        `${post.caption} ${post.place} ${post.author.name}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-      ),
-    [posts, query],
-  );
-  const { topicPosts, visibleReels } = useMemo(() => {
-    const terms: Record<string, string[]> = {
-      'Everyday life': ['morning', 'home', 'day', 'evening'],
-      'Food & recipes': ['food', 'recipe', 'table', 'tea', 'family'],
-      'Art & craft': ['art', 'craft', 'made', 'design'],
-      'Places to visit': ['road', 'hill', 'mountain', 'valley', 'place', 'balkh', 'kabul'],
-      Community: ['family', 'community', 'gathering', 'people', 'together'],
-      Family: ['family', 'home', 'table', 'together'],
-    };
-    const selectedTerms = terms[topic] ?? [];
-    const topicPosts = posts.filter((post) =>
-      selectedTerms.some((term) => `${post.caption} ${post.place}`.toLowerCase().includes(term)),
-    );
-    const visibleReels = reels.filter((r) => {
-      const text = [r.caption, r.place, r.creator.name, r.creator.handle, ...r.hashtags]
-        .join(' ')
-        .toLowerCase();
-      return topic
-        ? selectedTerms.some((t) => text.includes(t))
-        : text.includes(query.trim().toLowerCase().replace(/^[@#]/, ''));
-    });
-    return { topicPosts, visibleReels };
-  }, [posts, topic, reels, query]);
-
+  const { result, loading, error, follow: toggleFollow, more } = useSearch(query, topic);
+  const people = result?.users.items ?? [];
+  const matchingPosts = result?.posts.items ?? [];
+  const topicPosts = matchingPosts;
+  const visibleReels = result?.reels.items ?? [];
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
@@ -96,6 +60,7 @@ export default function ExploreScreen() {
           <View style={styles.search}>
             <Feather name="search" size={18} color={colors.secondary} />
             <TextInput
+              maxLength={100}
               value={query}
               onChangeText={(value) => {
                 setQuery(value);
@@ -107,13 +72,31 @@ export default function ExploreScreen() {
               returnKeyType="search"
               accessibilityLabel="Search people, posts and reels"
             />
-            {failed && <Text style={{ color: colors.error }}>Unable to load people.</Text>}
+
             {query.length > 0 && (
               <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search">
                 <Feather name="x-circle" size={16} color={colors.muted} />
               </Pressable>
             )}
           </View>
+          {loading && <Text style={styles.intro}>Searching…</Text>}
+          {!!error && (
+            <Text style={{ color: colors.error }} onPress={() => more()}>
+              {error}
+            </Text>
+          )}
+          {result?.hashtags.items.map((tag) => (
+            <Text
+              key={tag.id}
+              style={styles.backText}
+              onPress={() => {
+                setTopic('');
+                setQuery('#' + tag.name);
+              }}
+            >
+              #{tag.name}
+            </Text>
+          ))}
           {(visibleReels.length > 0 || (!query && !topic)) && (
             <>
               <View style={styles.reelHeading}>
@@ -133,7 +116,7 @@ export default function ExploreScreen() {
                     }
                   />
                 ))}
-                {visibleReels.length === 0 && (
+                {!loading && !error && visibleReels.length === 0 && (
                   <Pressable
                     onPress={() => router.navigate('/(tabs)/create')}
                     style={styles.emptyReels}
@@ -155,7 +138,7 @@ export default function ExploreScreen() {
                       router.push({ pathname: '/user/[id]', params: { id: person.id } })
                     }
                   >
-                    <Avatar uri={person.avatar} size={45} />
+                    <Avatar uri={person.avatar ?? ''} size={45} />
                   </Pressable>
                   <Pressable
                     onPress={() =>
@@ -164,22 +147,29 @@ export default function ExploreScreen() {
                     style={{ flex: 1, marginLeft: 11 }}
                   >
                     <Text style={styles.name}>{person.name}</Text>
-                    <Text style={styles.handle}>
-                      @{person.handle} · {person.location}
-                    </Text>
+                    <Text style={styles.handle}>@{person.handle}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => toggleFollow(person.id)}
-                    style={[styles.follow, followedIds.includes(person.id) && styles.following]}
+                    style={[
+                      styles.follow,
+                      !!person.relationship && person.relationship !== 'none' && styles.following,
+                    ]}
                   >
                     <Text
                       style={[
                         styles.followText,
-                        followedIds.includes(person.id) && styles.followingText,
+                        !!person.relationship &&
+                          person.relationship !== 'none' &&
+                          styles.followingText,
                       ]}
                     >
-                      {followedIds.includes(person.id) ? 'Following' : 'Follow'}
+                      {person.relationship === 'pending'
+                        ? 'Requested'
+                        : person.relationship === 'following'
+                          ? 'Following'
+                          : 'Follow'}
                     </Text>
                   </Pressable>
                 </View>
@@ -192,11 +182,15 @@ export default function ExploreScreen() {
                   style={styles.resultPost}
                 >
                   <View style={styles.resultImageFrame}>
-                    <Image
-                      source={{ uri: post.image }}
-                      contentFit="cover"
-                      style={StyleSheet.absoluteFill}
-                    />
+                    {post.image ? (
+                      <Image
+                        source={{ uri: post.image }}
+                        contentFit="cover"
+                        style={StyleSheet.absoluteFill}
+                      />
+                    ) : (
+                      <Feather name="align-left" size={22} color={colors.brand} />
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.resultTitle}>
@@ -213,14 +207,18 @@ export default function ExploreScreen() {
                   <Feather name="arrow-up-right" color={colors.brand} size={16} />
                 </Pressable>
               ))}
-              {people.length === 0 && matchingPosts.length === 0 && visibleReels.length === 0 && (
-                <View style={styles.empty}>
-                  <Feather name="search" color={colors.brand} size={21} />
-                  <Text style={styles.emptyText}>
-                    Nothing found yet. Try a name, place, or another word.
-                  </Text>
-                </View>
-              )}
+              {!loading &&
+                !error &&
+                people.length === 0 &&
+                matchingPosts.length === 0 &&
+                visibleReels.length === 0 && (
+                  <View style={styles.empty}>
+                    <Feather name="search" color={colors.brand} size={21} />
+                    <Text style={styles.emptyText}>
+                      Nothing found yet. Try a name, place, or another word.
+                    </Text>
+                  </View>
+                )}
             </>
           ) : topic ? (
             <>
@@ -237,11 +235,15 @@ export default function ExploreScreen() {
                     onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
                     style={styles.topicPost}
                   >
-                    <Image
-                      source={{ uri: post.image }}
-                      contentFit="cover"
-                      style={styles.topicImage}
-                    />
+                    {post.image ? (
+                      <Image
+                        source={{ uri: post.image }}
+                        contentFit="cover"
+                        style={styles.topicImage}
+                      />
+                    ) : (
+                      <Feather name="align-left" size={22} color={colors.brand} />
+                    )}
                     <Text numberOfLines={1} style={styles.topicPostName}>
                       {post.author.name}
                     </Text>
@@ -250,7 +252,7 @@ export default function ExploreScreen() {
                     </Text>
                   </Pressable>
                 ))}
-                {topicPosts.length === 0 && (
+                {!loading && !error && topicPosts.length === 0 && (
                   <View style={styles.topicEmpty}>
                     <Feather name="sun" color={colors.brand} size={18} />
                     <Text style={styles.topicEmptyText}>
@@ -292,14 +294,14 @@ export default function ExploreScreen() {
               <Text style={[styles.section, { marginTop: 27, marginBottom: 10 }]}>
                 People to meet
               </Text>
-              {people.slice(0, 4).map((person) => (
+              {people.map((person) => (
                 <View key={person.id} style={styles.person}>
                   <Pressable
                     onPress={() =>
                       router.push({ pathname: '/user/[id]', params: { id: person.id } })
                     }
                   >
-                    <Avatar uri={person.avatar} size={45} />
+                    <Avatar uri={person.avatar ?? ''} size={45} />
                   </Pressable>
                   <Pressable
                     onPress={() =>
@@ -308,21 +310,28 @@ export default function ExploreScreen() {
                     style={{ flex: 1, marginLeft: 11 }}
                   >
                     <Text style={styles.name}>{person.name}</Text>
-                    <Text style={styles.handle}>
-                      @{person.handle} · {person.location}
-                    </Text>
+                    <Text style={styles.handle}>@{person.handle}</Text>
                   </Pressable>
                   <Pressable
                     onPress={() => toggleFollow(person.id)}
-                    style={[styles.follow, followedIds.includes(person.id) && styles.following]}
+                    style={[
+                      styles.follow,
+                      !!person.relationship && person.relationship !== 'none' && styles.following,
+                    ]}
                   >
                     <Text
                       style={[
                         styles.followText,
-                        followedIds.includes(person.id) && styles.followingText,
+                        !!person.relationship &&
+                          person.relationship !== 'none' &&
+                          styles.followingText,
                       ]}
                     >
-                      {followedIds.includes(person.id) ? 'Following' : 'Follow'}
+                      {person.relationship === 'pending'
+                        ? 'Requested'
+                        : person.relationship === 'following'
+                          ? 'Following'
+                          : 'Follow'}
                     </Text>
                   </Pressable>
                 </View>
@@ -335,6 +344,30 @@ export default function ExploreScreen() {
               </View>
             </>
           )}
+          {!topic &&
+            !query &&
+            matchingPosts.map((post) => (
+              <Pressable
+                key={post.id}
+                style={styles.resultPost}
+                onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
+              >
+                {!!post.image && (
+                  <Image source={{ uri: post.image }} style={styles.resultImageFrame} />
+                )}
+                <Text style={styles.resultCopy} numberOfLines={2}>
+                  {post.caption || post.author.name}
+                </Text>
+              </Pressable>
+            ))}
+          {!loading &&
+            (['users', 'posts', 'reels', 'hashtags'] as const).map((key) =>
+              result?.[key].next_cursor && !(key === 'users' && topic) ? (
+                <Text key={key} onPress={() => more(key)} style={styles.backText}>
+                  More {key}
+                </Text>
+              ) : null,
+            )}
           <View style={{ height: 90 }} />
         </Animated.ScrollView>
         <Animated.View

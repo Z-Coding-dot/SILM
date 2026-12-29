@@ -16,6 +16,26 @@ class VideoTest extends TestCase
 {
     use DatabaseTransactions;
 
+    public function test_database_worker_processes_a_queued_reel(): void
+    {
+        Storage::fake('s3');
+        config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 720]);
+        $user = User::factory()->create();
+        $this->withToken($user->createToken('phone')->plainTextToken);
+        $clip = tempnam(sys_get_temp_dir(), 'worker');
+        try {
+            (new Process([config('video.encoder'), '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=s=96x96:r=25:d=2', '-c:v', 'libx264', '-f', 'mp4', $clip]))->mustRun();
+            $id = $this->postJson('/api/v1/media/videos', ['purpose' => 'reel', 'file' => new UploadedFile($clip, 'check.mp4', 'video/mp4', null, true)])->assertAccepted()->json('data.id');
+            $this->assertDatabaseHas('jobs', ['queue' => 'video']);
+            $this->getJson('/api/v1/media/'.$id)->assertJsonPath('data.status', 'pending');
+            $this->artisan('queue:work database --queue=video --once --tries=1 --timeout=600')->assertExitCode(0);
+            $this->getJson('/api/v1/media/'.$id)->assertJsonPath('data.status', 'ready')->assertJsonPath('data.duration_ms', 2000);
+            Storage::disk('s3')->assertExists(["video/$id.mp4", "video/$id.jpg"]);
+        } finally {
+            unlink($clip);
+        }
+    }
+
     public function test_exact_boundary_with_real_video(): void
     {
         Queue::fake();
@@ -50,6 +70,22 @@ class VideoTest extends TestCase
                     $comment = $this->postJson($path.'/comments', ['body' => 'Nice', 'client_id' => Str::uuid()])->assertOk()->json('data.id');
                     $this->putJson('/api/v1/reel-comments/'.$comment.'/like')->assertJsonPath('data.likes', 1);
                     $this->getJson($path.'/comments')->assertJsonPath('data.0.reel_id', $reel);
+                    $this->getJson($path)->assertOk()->assertJsonPath('data.id', $reel);
+                    $this->getJson('/api/v1/me/reposts/reels')->assertJsonPath('data.0.id', $reel);
+                    $this->getJson($path.'/likes')->assertOk()->assertJsonCount(1, 'data');
+                    $this->putJson($path.'/interest', ['value' => 'more'])->assertOk();
+                    $this->deleteJson($path.'/interest')->assertOk();
+                    $share = ['client_id' => Str::uuid()];
+                    $this->postJson($path.'/shares', $share)->assertJsonPath('data.count', 1);
+                    $this->postJson($path.'/shares', $share)->assertJsonPath('data.count', 1);
+                    foreach (['like', 'bookmark', 'repost'] as $action) {
+                        $this->deleteJson($path.'/'.$action)->assertJsonPath('data.active', false);
+                    }
+                    $target = '/api/v1/reel-comments/'.$comment;
+                    $this->deleteJson($target.'/like')->assertJsonPath('data.likes', 0);
+                    $this->patchJson($target, ['body' => 'Updated'])->assertJsonPath('data.body', 'Updated')->assertJsonPath('data.owned', true);
+                    $this->deleteJson($target)->assertNoContent();
+                    $this->getJson($path.'/comments')->assertJsonCount(0, 'data');
                     $this->deleteJson($path)->assertNoContent();
                 } else {
                     $this->postJson('/api/v1/reels', ['client_id' => Str::uuid(), 'video_id' => $id])->assertUnprocessable();

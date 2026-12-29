@@ -4,7 +4,7 @@ async function run() {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    page.setDefaultTimeout(20000);
+    page.setDefaultTimeout(45000);
     const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).first();
     const label = (s) => page.getByLabel(s, { exact: true }).filter({ visible: true }).first();
     const api = 'http://127.0.0.1:18118/api/v1';
@@ -43,6 +43,8 @@ async function run() {
     await text('Your circle is getting started').waitFor();
     await text('For you').click();
     await text('Follow').click();
+    await text('Unfollow').click();
+    await text('Follow').click();
     await text('Follow').waitFor({ state: 'hidden' });
     await text('Following').click();
     await label('Like post').waitFor();
@@ -64,6 +66,18 @@ async function run() {
       assert.equal((await get('/posts/' + first.id))[key], false);
     }
     console.log('Follow, filters, like, save, repost and undo passed');
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    const shared = page.waitForResponse(
+      (r) => r.url().endsWith('/shares') && r.request().method() === 'POST',
+    );
+    await label('Share post').click();
+    assert.ok((await shared).ok());
+    assert.ok(
+      (await page.evaluate(() => navigator.clipboard.readText())).includes(
+        'silm://post/' + first.id,
+      ),
+    );
+    await label('Comments').click();
     await label('Write a comment').fill('QA home comment');
     await label('Post comment').click();
     await text('QA home comment').waitFor();

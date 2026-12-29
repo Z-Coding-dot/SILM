@@ -32,6 +32,8 @@ class StoryTest extends TestCase
         $this->getJson($path)->assertNotFound();
         $this->putJson('/api/v1/users/'.$a->public_id.'/follow')->assertOk();
         $this->getJson('/api/v1/stories')->assertJsonPath('data.0.id', $id);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.id', $id);
+        $this->getJson('/api/v1/users/'.$a->public_id.'/stories')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->deleteJson($path)->assertForbidden();
         $this->putJson($path.'/view')->assertJsonPath('data.viewed', true);
         $this->putJson($path.'/view')->assertOk();
@@ -50,5 +52,10 @@ class StoryTest extends TestCase
         $this->getJson($path)->assertNotFound();
         $this->getJson('/api/v1/stories')->assertJsonCount(0, 'data');
         $this->postJson($path.'/replies', $reply)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($a->createToken('phone')->plainTextToken);
+        DB::table('stories')->where('id', $id)->update(['expires_at' => now()->addHour()]);
+        $this->deleteJson($path)->assertNoContent();
+        $this->getJson($path)->assertNotFound();
     }
 }

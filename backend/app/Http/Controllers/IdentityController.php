@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\IdentityRequest;
 use App\Http\Resources\AccountResource;
 use App\Models\User;
+use App\Services\BrowserIdentity;
 use App\Services\IdentityVerifier;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -14,14 +16,30 @@ class IdentityController extends Controller
 {
     public function __construct(private IdentityVerifier $verifier) {}
 
+    public function start(Request $request, string $provider, BrowserIdentity $flow)
+    {
+        $request->validate(['web' => 'required|boolean']);
+
+        return response()->json(['data' => $flow->begin($provider, $request->boolean('web'), $this->verifier)])->header('Cache-Control', 'no-store');
+    }
+
+    public function callback(Request $request, string $provider, BrowserIdentity $flow)
+    {
+        $state = $request->input('state');
+        $code = $request->input('code');
+        abort_unless(is_string($state) && preg_match('/^[a-zA-Z0-9]{64}$/D', $state) && ($code === null || is_string($code) && strlen($code) <= 4096), 400);
+
+        return redirect()->away($flow->callback($provider, $state, $code), 303)->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
+    }
+
     public function nonce(string $provider)
     {
         return response()->json(['data' => ['nonce' => $this->verifier->nonce($provider)]]);
     }
 
-    public function exchange(IdentityRequest $request, string $provider)
+    public function exchange(IdentityRequest $request, string $provider, BrowserIdentity $flow)
     {
-        $claims = $this->verifier->verify($provider, $request->validated('identity_token'), $request->validated('nonce'));
+        $claims = $request->filled('ticket') ? $flow->redeem($provider, $request->validated('proof'), $request->validated('ticket'), $this->verifier) : $this->verifier->verify($provider, $request->validated('identity_token'), $request->validated('nonce'));
         $linking = $request->routeIs('link-identity');
         try {
             $user = DB::transaction(function () use ($provider, $claims, $request, $linking) {

@@ -36,6 +36,7 @@ class PostTest extends TestCase
         $id = $this->postJson('/api/v1/posts', $body)->assertCreated()->json('data.id');
         $this->postJson('/api/v1/posts', $body)->assertOk()->assertJsonPath('data.id', $id);
         $this->assertDatabaseCount('post_hashtags', 1);
+        $this->getJson('/api/v1/me/posts')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->getJson('/api/v1/feed')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->getJson('/api/v1/users/'.$a->public_id.'/posts')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->patchJson('/api/v1/posts/'.$id, ['caption' => 'Edited'])->assertOk();

@@ -2,30 +2,17 @@
 
 ### A World at Peace, People Connected.
 
-SILM is a community social app frontend preview for Uzbek communities in Afghanistan. It brings together a local-first feed, stories, discovery, Reels, messaging, profiles, and settings.
-
-## Preview features
-
-- Home feed with inline comments, likes, saves, follows, and sharing.
-- Stories and vertical Reels with local interactions.
-- Explore, people profiles, local conversations, and notifications.
-- Photo creation and a full screen viewer with pinch, double-tap, pan, and swipe gestures.
-- Email sign-in and signup screens with local validation and profile persistence.
-- Settings for privacy, notifications, appearance, help, terms, and app details.
-
-Email authentication, profile editing and account preferences use Laravel. Google and Apple sign-in await registered app IDs. Several social screens still use local state.
+SILM pairs an Expo mobile client with a Laravel API and PostgreSQL. The feed, stories, Reels, search, messages, activity and profiles use the server. A new database starts empty.
 
 ## Run the app
 
-```bash
-cd mobile
-npm install
-npm start
-```
+Follow the [Windows phone setup](docs/deployment.md) to start PostgreSQL, Laravel, Expo, a queue worker and Reverb. Expo uses the API URL supplied at startup. Restart Metro after changing it. The local mail log receives development verification codes. A production build needs HTTPS and configured services.
 
-Scan the Expo Go QR code on a device on the same network, or press `w` for web. Other commands: `npm run android`, `npm run ios`, `npm run web`.
+Use a separate test database for [automated checks](docs/deployment.md). Never point browser tests at personal accounts.
 
 ## Quality checks
+
+Run these from mobile.
 
 ```bash
 npm run typecheck
@@ -43,6 +30,6 @@ The supplied `mobile/assets/images/logo/Silm-*.png` files are kept intact and us
 
 Expo, React Native, TypeScript, Expo Router, Expo Image, Expo Video, React Native Reanimated, Gesture Handler, Zustand, and AsyncStorage.
 
-## Laravel backend in progress
+## Laravel backend
 
 Start with the [screen inventory](docs/backend-integration-inventory.md), [architecture](docs/backend-architecture.md), [schema](docs/database-schema.md), [API](docs/api-documentation.md) and [setup instructions](docs/deployment.md). See the inventory verification ledger for browser coverage and remaining integrations.

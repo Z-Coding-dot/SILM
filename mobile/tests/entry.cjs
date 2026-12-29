@@ -28,6 +28,19 @@ const main = async () => {
     await start({ hasOnboarded: true, isAuthenticated: true });
     await page.getByText('Find your people.').waitFor();
     console.log('Legacy authentication flag ignored');
+    for (const provider of ['Google', 'Apple']) {
+      await page.getByText('Continue with ' + provider, { exact: true }).click();
+      await page
+        .getByText(provider + ' sign-in is unavailable. Please continue with email.', {
+          exact: true,
+        })
+        .waitFor();
+    }
+    await page.getByText('Create with a provider', { exact: true }).click();
+    await page.getByText('Continue with Apple', { exact: true }).click();
+    await page.getByText(/Enter a name and a/).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')), null);
+    console.log('Unconfigured providers and empty provider signup cannot authenticate');
     await start({ hasOnboarded: true }, 'invalid');
     await page.getByText('Find your people.').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')), null);

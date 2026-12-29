@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { Connections } from '../../src/components/Connections';
+import type { Reel } from '../../src/services/api/reels.api';
 import { Feather } from '@expo/vector-icons';
 import { request } from '../../src/services/api/client';
 import { restoreAccount } from '../../src/services/api/auth.api';
@@ -19,6 +21,9 @@ export default function ProfileScreen() {
   const bio = useSocialStore((state) => state.bio);
   const avatarUri = useSocialStore((state) => state.avatarUri);
   const signedIn = useSocialStore((s) => s.isAuthenticated);
+  const [id, setId] = useState('');
+  const [list, open] = useState('');
+  const [version, reload] = useState(0);
   const [stats, setStats] = useState<{
     followers: number;
     following: number;
@@ -29,10 +34,12 @@ export default function ProfileScreen() {
     useCallback(() => {
       const controller = new AbortController();
       const signal = controller.signal;
+      if (version) setStats(null);
       if (signedIn)
         void restoreAccount(signal)
           .then(async (a) => {
             if (a && !signal.aborted) {
+              setId(a.id);
               const res = await request<{ meta: NonNullable<typeof stats> }>('/users/' + a.id, {
                 signal,
               });
@@ -43,19 +50,21 @@ export default function ProfileScreen() {
             if (!signal.aborted) setStats(null);
           });
       return () => controller.abort();
-    }, [signedIn]),
+    }, [signedIn, version]),
   );
   const username = useSocialStore((state) => state.username);
-  const repostIds = useSocialStore((s) => s.repostedReelIds);
-  const reels = useSocialStore((s) => s.reels);
-  const reposts = reels.filter((r) => repostIds.includes(r.id));
+  const clips = usePages<Reel>(
+    tab === 'Saved' ? '/me/bookmarks/reels' : '/me/reposts/reels',
+    signedIn && tab !== 'Posts',
+  );
+  const reposts = tab === 'Posts' ? [] : clips.rows;
   const {
     rows: shownPosts,
     loading,
     error,
     more,
     cursor,
-  } = usePages<PostRow>('/me/' + (tab === 'Saved' ? 'bookmarks' : tab.toLowerCase()));
+  } = usePages<PostRow>('/me/' + (tab === 'Saved' ? 'bookmarks' : tab.toLowerCase()), signedIn);
   if (!signedIn)
     return (
       <SafeAreaView style={styles.safe}>
@@ -122,16 +131,49 @@ export default function ProfileScreen() {
             <Text style={styles.statLabel}>Posts</Text>
           </View>
           <View style={styles.statLine} />
-          <View style={styles.stat}>
+          <Pressable disabled={!id} onPress={() => open('followers')} style={styles.stat}>
             <Text style={styles.statValue}>{stats?.followers ?? '—'}</Text>
             <Text style={styles.statLabel}>Followers</Text>
-          </View>
+          </Pressable>
           <View style={styles.statLine} />
-          <View style={styles.stat}>
+          <Pressable disabled={!id} onPress={() => open('following')} style={styles.stat}>
             <Text style={styles.statValue}>{stats?.following ?? '—'}</Text>
             <Text style={styles.statLabel}>Following</Text>
-          </View>
+          </Pressable>
         </View>
+        {!stats && (
+          <Text style={styles.bio} onPress={() => reload((v) => v + 1)}>
+            Refresh profile
+          </Text>
+        )}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8 }}>
+          <Text style={styles.editText} onPress={() => open('follow-requests')}>
+            Follow requests
+          </Text>
+          <Text style={styles.editText} onPress={() => open('blocks')}>
+            Blocked accounts
+          </Text>
+        </View>
+        {!!list && (
+          <Connections
+            title={
+              list === 'blocks'
+                ? 'Blocked accounts'
+                : list === 'follow-requests'
+                  ? 'Follow requests'
+                  : list
+            }
+            path={
+              ['blocks', 'follow-requests'].includes(list)
+                ? '/me/' + list
+                : '/users/' + id + '/' + list
+            }
+            close={() => {
+              open('');
+              reload((v) => v + 1);
+            }}
+          />
+        )}
         <View style={styles.tabs}>
           {(['Posts', 'Saved', 'Reposts'] as const).map((item) => (
             <Pressable
@@ -148,19 +190,24 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        {loading ? (
+        {tab !== 'Posts' && !!clips.error && (
+          <Text onPress={clips.more} style={styles.emptyText}>
+            {clips.error} Retry
+          </Text>
+        )}
+        {loading || (tab !== 'Posts' && clips.loading) ? (
           <Text style={styles.emptyText}>Loading…</Text>
         ) : error ? (
           <Pressable onPress={more}>
             <Text style={styles.emptyText}>{error}</Text>
           </Pressable>
-        ) : shownPosts.length || (tab === 'Reposts' && reposts.length) ? (
+        ) : shownPosts.length || reposts.length ? (
           <View style={styles.grid}>
-            {tab === 'Reposts' &&
+            {tab !== 'Posts' &&
               reposts.map((reel) => (
                 <Pressable
                   key={'reel-' + reel.id}
-                  accessibilityLabel={'Play repost by ' + reel.creator.name}
+                  accessibilityLabel={'Play reel by ' + reel.creator.name}
                   style={styles.gridItem}
                   onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
                 >
@@ -217,6 +264,11 @@ export default function ProfileScreen() {
               </Pressable>
             )}
           </View>
+        )}
+        {tab !== 'Posts' && clips.cursor && !clips.loading && (
+          <Text onPress={clips.more} style={styles.editText}>
+            More reels
+          </Text>
         )}
         <View style={{ height: 95 }} />
         {cursor && !loading && (

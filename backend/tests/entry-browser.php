@@ -23,7 +23,7 @@ try {
     $user->preferences()->create();
     $token = $user->createToken('entry-test', ['mobile'], now()->addMinutes(10));
     $screen = match ($argv[1] ?? '') {
-        '--create'=>'create', '--stories' => 'stories', '--home' => 'home', '--login' => 'login', '--verify' => 'verify', '--privacy' => 'privacy', '--settings' => 'settings', '--options' => 'options', '--saved' => 'saved', '--profile' => 'profile', default => 'entry'
+        '--detail'=>'detail','--activity' => 'activity', '--messages' => 'messages','--people' => 'people','--reels' => 'reels', '--create' => 'create', '--stories' => 'stories', '--home' => 'home', '--login' => 'login', '--verify' => 'verify', '--privacy' => 'privacy', '--settings' => 'settings', '--options' => 'options', '--saved' => 'saved', '--profile' => 'profile', default => 'entry'
     };
     if (in_array($screen, ['home', 'options'], true)) {
         $author = User::factory()->create();
@@ -37,8 +37,10 @@ try {
             DB::table('post_bookmarks')->insert(['post_id' => $post->id, 'user_id' => $user->id]);
         }
     }
-    if ($screen === 'stories') {
-        $author = User::factory()->create(['name' => 'QA Viewer']);
+    if (in_array($screen, ['stories', 'reels', 'activity', 'messages', 'people','detail'], true)) {
+        $author = User::factory()->create(['name' => 'QA Viewer', 'username' => 'viewer_'.bin2hex(random_bytes(4))]);
+        $author->profile()->create();
+        $author->preferences()->create();
         $author->settings()->create();
         $viewer = $author->createToken('story-viewer', ['mobile'], now()->addMinutes(10));
     }
@@ -51,10 +53,12 @@ try {
         $signup->forceDelete();
     }
     foreach (DB::table('media')->where('user_id', $user->id)->pluck('object_key') as $key) {
-        if(preg_match('~^video/[a-f0-9-]+\\.mp4$~D',$key)){
-            foreach([$key,substr($key,0,-3).'jpg'] as $video){
-                $path=storage_path('framework/testing/browser-media/'.$video);
-                if(is_file($path))unlink($path);
+        if (preg_match('~^video/[a-f0-9-]+\\.mp4$~D', $key)) {
+            foreach ([$key, substr($key, 0, -3).'jpg'] as $video) {
+                $path = storage_path('framework/testing/browser-media/'.$video);
+                if (is_file($path)) {
+                    unlink($path);
+                }
             }
         }
         if (preg_match('~^(avatar|post|cover|story|chat)/[a-f0-9-]+\.webp$~D', $key)) {

@@ -205,7 +205,7 @@ function Post({
     run(async () => {
       const { data } = await request<{ data: { state: PostRow['relationship'] } }>(
         '/users/' + row.author.id + '/follow',
-        { method: 'PUT' },
+        { method: row.relationship === 'none' ? 'PUT' : 'DELETE' },
       );
       update({ relationship: data.state }, true);
     });
@@ -316,12 +316,13 @@ function Post({
           </Text>
         </View>
         {row.relationship === 'pending' ? (
-          <Text style={styles.followText}>Requested</Text>
+          <Text onPress={onFollow} style={styles.followText}>
+            Requested
+          </Text>
         ) : (
-          !following &&
           !row.owned && (
             <Pressable onPress={onFollow} style={styles.follow}>
-              <Text style={styles.followText}>Follow</Text>
+              <Text style={styles.followText}>{following ? 'Unfollow' : 'Follow'}</Text>
             </Pressable>
           )
         )}

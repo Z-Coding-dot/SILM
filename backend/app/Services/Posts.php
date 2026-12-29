@@ -84,11 +84,11 @@ class Posts
         $prefix = $reels ? 'reel' : 'post';
         $model = $reels ? Reel::class : Post::class;
         $query = $model::visibleTo($viewer)->with(['author.profile.avatar', 'media'])->select($prefix.'s.*');
-        if ($viewer && ! $reels) {
-            $query->selectSub(DB::table('follows')->whereColumn('target_id', 'posts.user_id')->where('user_id', $viewer->id)
+        if ($viewer) {
+            $query->selectSub(DB::table('follows')->whereColumn('target_id', $prefix.'s.user_id')->where('user_id', $viewer->id)
                 ->selectRaw("case when accepted_at is null then 'pending' else 'following' end")->limit(1), 'viewer_relationship');
-            $query->selectSub(DB::table('post_interests')->whereColumn('post_id', 'posts.id')->where('user_id', $viewer->id)->select('value')->limit(1), 'viewer_interest');
-            $query->selectSub(DB::table('reports')->whereColumn('target_id', 'posts.id')->where('target_type', 'post')->where('user_id', $viewer->id)->selectRaw('true')->limit(1), 'viewer_reported');
+            $query->selectSub(DB::table($prefix.'_interests')->whereColumn($prefix.'_id', $prefix.'s.id')->where('user_id', $viewer->id)->select('value')->limit(1), 'viewer_interest');
+            $query->selectSub(DB::table('reports')->whereColumn('target_id', $prefix.'s.id')->where('target_type', $prefix)->where('user_id', $viewer->id)->selectRaw('true')->limit(1), 'viewer_reported');
         }
         if ($reels) {
             $query->selectSub(DB::table('reel_views')->whereColumn('reel_id', 'reels.id')->selectRaw('count(*)'), 'views');

@@ -1,3 +1,6 @@
+import { tokenStore } from '../../src/services/api/token';
+import { Connections } from '../../src/components/Connections';
+import { ManageComment } from '../../src/components/ManageComment';
 import { PostCaption } from '../../src/components/PostCaption';
 import { PostOptions } from '../../src/components/PostOptions';
 import { CommentHeart } from '../../src/components/CommentHeart';
@@ -29,6 +32,7 @@ export default function PostDetailScreen() {
   const colors = useColors();
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [likesOpen, showLikes] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const path = '/posts/' + encodeURIComponent(id);
   const [row, setRow] = useState<PostRow | null>(null);
@@ -91,6 +95,10 @@ export default function PostDetailScreen() {
     lock.current = true;
     setError('');
     try {
+      if (!(await tokenStore.read())) {
+        router.push('/(auth)/sign-in');
+        return;
+      }
       await fn();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Try again.');
@@ -106,7 +114,7 @@ export default function PostDetailScreen() {
           setRow({ ...row, saved: !row.saved });
           break;
         case 'share': {
-          const message = post.author.name + ': ' + post.caption;
+          const message = post.author.name + ': ' + post.caption + '\nsilm://post/' + post.id;
           if (Platform.OS === 'web' && !navigator.share) {
             await navigator.clipboard.writeText(message);
             setError('Copied to clipboard.');
@@ -235,6 +243,12 @@ export default function PostDetailScreen() {
             </Pressable>
           )}
           <PostCaption post={post} style={styles.caption} />
+          <Text style={styles.section} onPress={() => showLikes(true)}>
+            Likes · {post.likes}
+          </Text>
+          {likesOpen && (
+            <Connections title="Likes" path={path + '/likes'} close={() => showLikes(false)} />
+          )}
           <Text style={styles.section}>Comments · {post.comments}</Text>
           {comments.length ? (
             comments.map((comment) => (
@@ -244,6 +258,21 @@ export default function PostDetailScreen() {
                   <Text style={styles.commentName}>
                     {comment.author.name} <Text style={styles.commentBody}>{comment.body}</Text>
                   </Text>
+                  <ManageComment
+                    item={comment}
+                    onChange={(saved) => {
+                      if (saved)
+                        page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c)));
+                      else {
+                        if (parent === comment.id) {
+                          setParent(null);
+                          setDraft('');
+                        }
+                        void page.refresh();
+                        retry((v) => v + 1);
+                      }
+                    }}
+                  />
                   <View style={styles.commentMeta}>
                     <Text style={styles.commentTime}>
                       {new Date(comment.created_at).toLocaleString()}

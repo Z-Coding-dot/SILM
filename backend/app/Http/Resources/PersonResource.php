@@ -15,6 +15,7 @@ class PersonResource extends JsonResource
         $avatar = $this->profile?->avatar;
 
         return ['id' => $this->public_id, 'name' => $this->name, 'handle' => $this->username,
+            'relationship' => $this->when(array_key_exists('viewer_relationship', $this->resource->getAttributes()), fn () => $this->viewer_relationship ?? 'none'),
             'verified' => $this->profile?->verified_at !== null,
             'avatar' => $avatar && $avatar->user_id === $this->id && $avatar->purpose === 'avatar' && $avatar->status === 'ready'
                 ? Storage::disk('s3')->temporaryUrl($avatar->object_key, now()->addMinutes(5)) : null];

@@ -57,11 +57,14 @@ export async function discardUpload(id: string) {
   }
 }
 
-export async function uploadVideo(asset: ImagePickerAsset) {
+export async function uploadVideo(
+  asset: ImagePickerAsset,
+  purpose: 'story_video' | 'reel' = 'reel',
+) {
   if ((asset.fileSize ?? asset.file?.size ?? 0) > 150 * 1024 * 1024)
     throw new Error('Choose a video under 150 MB.');
   const body = new FormData();
-  body.append('purpose', 'reel');
+  body.append('purpose', purpose);
   if (Platform.OS === 'web') {
     if (!asset.file) throw new Error('Choose the video again.');
     body.append('file', asset.file, asset.file.name);

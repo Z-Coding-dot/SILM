@@ -36,6 +36,10 @@ class ActivityTest extends TestCase
         $device = ['id' => (string) Str::uuid(), 'expo_token' => 'ExponentPushToken[Example1]'];
         $this->loginAs($b);
         $this->putJson('/api/v1/me/devices', $device)->assertOk();
+        $this->getJson('/api/v1/me/realtime')->assertOk()->assertJsonPath('data.user_id', $b->public_id)->assertJsonMissingPath('data.secret');
+        $this->deleteJson('/api/v1/me/devices/'.$device['id'])->assertNoContent();
+        $this->assertDatabaseCount('user_devices', 0);
+        $this->putJson('/api/v1/me/devices', $device)->assertOk();
         $this->loginAs($a);
         $this->putJson('/api/v1/me/devices', $device)->assertConflict();
         $this->putJson('/api/v1/users/'.$b->public_id.'/follow')->assertOk();

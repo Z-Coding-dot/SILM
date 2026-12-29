@@ -1,20 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from 'react-native';
 import { useColors } from '../theme/tokens';
-import { useSocialStore } from '../store/useSocialStore';
 export function CommentHeart({
-  id,
   active,
   onToggle,
 }: {
   id: string;
-  active?: boolean;
-  onToggle?: () => void;
+  active: boolean;
+  onToggle: () => void;
 }) {
   const colors = useColors();
-  const local = useSocialStore((s) => s.likedCommentIds.includes(id));
-  const liked = active ?? local;
-  const toggle = useSocialStore((s) => s.toggleCommentLike);
+  const liked = active;
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,7 +18,7 @@ export function CommentHeart({
       accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'}
       hitSlop={8}
       style={{ padding: 5 }}
-      onPress={onToggle ?? (() => toggle(id))}
+      onPress={onToggle}
     >
       <Ionicons
         name={liked ? 'heart' : 'heart-outline'}

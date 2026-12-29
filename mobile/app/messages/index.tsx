@@ -1,21 +1,46 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
-import { usePeople } from '../../src/services/api/posts.api';
-import { useSocialStore } from '../../src/store/useSocialStore';
+import { usePages, type Person, usePeople } from '../../src/services/api/posts.api';
+import { useLive } from '../../src/services/api/live';
+import { request } from '../../src/services/api/client';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
+type Thread = {
+  id: string;
+  peer: Person;
+  last_body: string | null;
+  unread: number;
+  updated_at: string;
+};
 
 export default function MessagesScreen() {
   const colors = useColors();
   const styles = useStyles();
   const [query, setQuery] = useState('');
-  const messages = useSocialStore((state) => state.messages);
-  const unreadMessages = useSocialStore((state) => state.unreadMessages);
-  const { people: conversations, failed } = usePeople(query);
+  const [term, setTerm] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+  const inbox = usePages<Thread>('/conversations?q=' + encodeURIComponent(term));
+  const { people, failed } = usePeople(query);
+  useLive('user', (event) => {
+    if (event === 'connected' || event === 'notification.created') void inbox.refresh();
+  });
+  async function archive(id: string) {
+    try {
+      setError('');
+      await request('/conversations/' + id + '/archive', { method: 'PUT' });
+      inbox.setRows((old) => old.filter((t) => t.id !== id));
+    } catch {
+      setError('Could not archive. Try again.');
+    }
+  }
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader back title="Messages" subtitle="Good conversations, close by" />
@@ -27,6 +52,7 @@ export default function MessagesScreen() {
         <View style={styles.search}>
           <Feather name="search" size={16} color={colors.secondary} />
           <TextInput
+            maxLength={100}
             value={query}
             onChangeText={setQuery}
             accessibilityLabel="Search people"
@@ -43,7 +69,7 @@ export default function MessagesScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 14 }}
           >
-            {conversations.map((user) => (
+            {people.map((user) => (
               <Pressable
                 key={user.id}
                 style={styles.person}
@@ -53,7 +79,6 @@ export default function MessagesScreen() {
               >
                 <View style={styles.storyAvatar}>
                   <Avatar uri={user.avatar} size={48} />
-                  <View style={styles.online} />
                 </View>
                 <Text style={styles.personName}>{user.name.split(' ')[0]}</Text>
               </Pressable>
@@ -63,9 +88,17 @@ export default function MessagesScreen() {
         <View style={styles.listHeading}>
           <Text style={styles.section}>Conversations</Text>
         </View>
-        {!conversations.length && <Text style={styles.noteText}>No people found.</Text>}
-        {conversations.map((user) => {
-          const last = messages[user.id]?.at(-1);
+        {!!error && <Text style={{ color: colors.error }}>{error}</Text>}
+        {inbox.loading ? (
+          <Text style={styles.noteText}>Loading conversations…</Text>
+        ) : inbox.error ? (
+          <Text style={styles.noteText} onPress={inbox.refresh}>
+            {inbox.error} Retry
+          </Text>
+        ) : (
+          !inbox.rows.length && <Text style={styles.noteText}>No conversations yet.</Text>
+        )}
+        {inbox.rows.map(({ peer: user, id, last_body, unread, updated_at }) => {
           return (
             <Pressable
               key={user.id}
@@ -74,25 +107,38 @@ export default function MessagesScreen() {
               accessibilityLabel={'Open chat with ' + user.name}
               style={styles.conversation}
             >
-              <Avatar uri={user.avatar} size={50} />
+              <Avatar uri={user.avatar ?? ''} size={50} />
               <View style={styles.convoCopy}>
                 <Text style={styles.name}>{user.name}</Text>
                 <Text numberOfLines={1} style={styles.preview}>
-                  {last?.mine ? 'You: ' : ''}
-                  {last?.text ?? 'Say hello and start a conversation'}
+                  {last_body ?? 'Open conversation'}
                 </Text>
               </View>
               <View style={styles.right}>
-                <Text style={styles.time}>{last?.time ?? 'Today'}</Text>
-                {(unreadMessages[user.id] ?? 0) > 0 && (
+                <Text style={styles.time}>{new Date(updated_at).toLocaleDateString()}</Text>
+                {(unread ?? 0) > 0 && (
                   <View style={styles.unread}>
-                    <Text style={styles.unreadText}>{unreadMessages[user.id]}</Text>
+                    <Text style={styles.unreadText}>{unread}</Text>
                   </View>
                 )}
+                <Pressable
+                  accessibilityLabel={'Archive chat with ' + user.name}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    void archive(id);
+                  }}
+                >
+                  <Feather name="archive" size={18} color={colors.secondary} />
+                </Pressable>
               </View>
             </Pressable>
           );
         })}
+        {inbox.cursor && !inbox.loading && (
+          <Text onPress={inbox.more} style={styles.noteText}>
+            More conversations
+          </Text>
+        )}
         <View style={styles.note}>
           <Feather name="heart" size={16} color={colors.brand} />
           <Text style={styles.noteText}>A kind hello can make someone’s day.</Text>

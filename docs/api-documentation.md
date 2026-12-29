@@ -12,13 +12,16 @@
 |POST /auth/resend|Send challenge and replace it with returned challenge|
 |POST /auth/verify|Send challenge and six-digit code string. Ten-minute window and five attempts. Returns verified or a five-minute reset grant|
 |POST /auth/reset-password|Send grant, password and password_confirmation. Success revokes tokens and sessions|
+|POST /auth/{provider}/start|Supply web as a boolean. Open data.url in a system browser. Keep data.proof in memory until the callback. The return URL is fixed by the server|
+|GET /auth/google/callback or POST /auth/apple/callback|One-use state and authorization code. Redirects to the app with a short-lived ticket. Use ticket and proof in place of identity_token and nonce for sign-in or linking|
+|GET /me/realtime|Authenticated user UUID, public socket key, port and presence preference. Authorize each channel through POST /broadcasting/auth|
 |POST /auth/{provider}/nonce|google or apple. Send returned nonce through provider and return the identical claim within five minutes|
 |POST /auth/{provider}|Send nonce and identity_token. First registration also requires name, username and accepted=true. Matching email alone cannot link an account|
 |POST /auth/{provider}/link|Bearer token plus nonce and identity_token. Returns 204|
 |POST /auth/logout|Revokes current bearer token|
 |GET, PATCH /me|Bearer required. Update name, username, bio, location or avatar_id. Avatar URL expires in five minutes|
 |DELETE /me|Bearer, password and confirm=true. Soft deletion only. Provider-only users need a password reset first|
-|GET, PATCH /me/preferences|Bearer required. See inventory for six switches. Values persist, downstream delivery and privacy enforcement are incomplete|
+|GET, PATCH /me/preferences|Bearer required. See inventory for six switches. Values persist. Push requires provisioned devices. Email updates require downstream mail delivery|
 |POST /media|Bearer multipart purpose=avatar and file, JPEG/PNG/WebP up to 5 MiB and 4096 pixels per side. Returns owned media ID for PATCH /me|
 
 Expect 401 for invalid credentials on protected routes, 422 for invalid fields, 409 for linking conflicts, 429 on throttle and 503 for unconfigured providers. Check generated schemas against feature tests before generating client code. Other routes in the integration inventory are proposals.

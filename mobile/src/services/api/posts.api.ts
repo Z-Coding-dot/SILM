@@ -20,6 +20,7 @@ export type PostRow = Omit<FeedPost, 'author' | 'time' | 'image' | 'place' | 'ca
   reported: boolean;
 };
 export type CommentRow = {
+  owned: boolean;
   id: string;
   author: Person;
   body: string;
@@ -34,9 +35,10 @@ export const toPost = (p: PostRow) => ({
   caption: p.caption ?? '',
   time: new Date(p.created_at).toLocaleDateString(),
 });
-export function usePages<T extends { id: string }>(path: string) {
+export function usePages<T extends { id: string }>(path: string, enabled = true, single = false) {
   const [rows, setRows] = useState<T[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const current = useRef<AbortController | null>(null);
@@ -52,18 +54,26 @@ export function usePages<T extends { id: string }>(path: string) {
         setCursor(null);
       }
       try {
-        const page = await request<Page<T>>(
-          path +
-            (next ? (path.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(next) : ''),
-          { signal: controller.signal },
-        );
+        const page: Page<T> = single
+          ? {
+              data: [(await request<{ data: T }>(path, { signal: controller.signal })).data],
+              meta: { next_cursor: null },
+            }
+          : await request<Page<T>>(
+              path +
+                (next
+                  ? (path.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(next)
+                  : ''),
+              { signal: controller.signal },
+            );
         if (controller.signal.aborted) return;
         setRows((old) =>
           next
             ? [...old, ...page.data.filter((item) => !old.some((x) => x.id === item.id))]
             : page.data,
         );
-        setCursor(page.meta.next_cursor);
+        setCursor(page.meta?.next_cursor ?? page.next_cursor ?? null);
+        if (page.unread != null) setUnread(page.unread);
       } catch (e) {
         if (!controller.signal.aborted)
           setError(
@@ -75,17 +85,19 @@ export function usePages<T extends { id: string }>(path: string) {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [path],
+    [path, single],
   );
   useFocusEffect(
     useCallback(() => {
-      void load(null);
+      if (enabled) void load(null);
       return () => current.current?.abort();
-    }, [load]),
+    }, [load, enabled]),
   );
   return {
     rows,
     setRows,
+    unread,
+    setUnread,
     loading,
     error,
     cursor,
