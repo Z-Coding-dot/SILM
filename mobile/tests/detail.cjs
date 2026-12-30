@@ -43,13 +43,19 @@ async function run() {
     await text('Done').click();
     await label('Comment').fill('Draft comment');
     await label('Send comment').click();
+    await label('Like comment').waitFor();
+    assert.equal(await text('Edit comment').count(), 0);
+    await text('Draft comment').click({ delay: 850 });
     await text('Edit comment').click();
     await label('Edit comment text').fill('Edited content');
     await text('Save comment').click();
+    await label('Edit comment text').waitFor({state: 'hidden'});
+    await page.getByLabel('Dismiss comment actions').waitFor({state: 'hidden'});
     await page
       .getByText(/Edited content/)
       .first()
       .waitFor();
+    await text('Edited content').click({ delay: 850 });
     await text('Delete comment').click();
     await text('Confirm delete').click();
     await text('Start a kind conversation.').waitFor();
@@ -57,7 +63,7 @@ async function run() {
     console.log('Likers, edit and delete comment passed');
     await label('More post options').click();
     await text('Reply privately').click();
-    await text('Connected').waitFor();
+    await page.getByPlaceholder(/Write a message/).waitFor();
     await page.getByPlaceholder('Write a message…').fill('Hello privately');
     await label('Send message').click();
     await text('View post').waitFor();

@@ -1,3 +1,7 @@
+import { captionDirection } from '../../src/localization/captionDirection';
+import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
+import { Loader } from '../../src/components/ui/Loader';
+import { GridSkeleton } from '../../src/components/ui/Skeleton';
 import { useCallback, useState } from 'react';
 import { Connections } from '../../src/components/Connections';
 import type { Reel } from '../../src/services/api/reels.api';
@@ -32,9 +36,20 @@ export default function ProfileScreen() {
   } | null>(null);
   useFocusEffect(
     useCallback(() => {
+      const cacheKey = 'profile:' + version;
+      const started = screenRevision();
+      const cached = readScreen<{ id: string; stats: NonNullable<typeof stats> }>(cacheKey);
+      if (signedIn && cached) {
+        setId(cached.id);
+        setStats(cached.stats);
+        return;
+      }
       const controller = new AbortController();
       const signal = controller.signal;
-      if (version) setStats(null);
+      if (!signedIn) {
+        setStats(null);
+        setId('');
+      }
       if (signedIn)
         void restoreAccount(signal)
           .then(async (a) => {
@@ -43,7 +58,10 @@ export default function ProfileScreen() {
               const res = await request<{ meta: NonNullable<typeof stats> }>('/users/' + a.id, {
                 signal,
               });
-              if (!signal.aborted) setStats(res.meta);
+              if (!signal.aborted) {
+                setStats(res.meta);
+                saveScreen(cacheKey, { id: a.id, stats: res.meta }, started);
+              }
             }
           })
           .catch(() => {
@@ -195,8 +213,12 @@ export default function ProfileScreen() {
             {clips.error} Retry
           </Text>
         )}
-        {loading || (tab !== 'Posts' && clips.loading) ? (
-          <Text style={styles.emptyText}>Loading…</Text>
+        {(loading || (tab !== 'Posts' && clips.loading)) &&
+        !shownPosts.length &&
+        !reposts.length ? (
+          <View style={{ paddingHorizontal: 13, paddingTop: 10 }}>
+            <GridSkeleton />
+          </View>
         ) : error ? (
           <Pressable onPress={more}>
             <Text style={styles.emptyText}>{error}</Text>
@@ -230,11 +252,18 @@ export default function ProfileScreen() {
                 {post.image ? (
                   <Image source={{ uri: post.image }} style={styles.gridImage} resizeMode="cover" />
                 ) : (
-                  <Text style={styles.bio}>{post.caption}</Text>
+                  <Text
+                    style={[styles.textPost, { padding: 10 }, captionDirection(post.caption)]}
+                    numberOfLines={4}
+                  >
+                    {post.caption}
+                  </Text>
                 )}
                 <View style={styles.gridMeta}>
-                  <Feather name="heart" size={12} color="#FFFFFF" />
-                  <Text style={styles.gridLikes}>{post.likes}</Text>
+                  <Feather name="heart" size={12} color={post.image ? '#fff' : colors.ink} />
+                  <Text style={[styles.gridLikes, !post.image && { color: colors.ink }]}>
+                    {post.likes}
+                  </Text>
                 </View>
               </Pressable>
             ))}
@@ -270,6 +299,8 @@ export default function ProfileScreen() {
             More reels
           </Text>
         )}
+        {(loading || (tab !== 'Posts' && clips.loading)) &&
+          !!(shownPosts.length || reposts.length) && <Loader />}
         <View style={{ height: 95 }} />
         {cursor && !loading && (
           <Pressable onPress={more}>
@@ -282,6 +313,7 @@ export default function ProfileScreen() {
 }
 
 const useStyles = createThemedStyles((colors) => ({
+  textPost: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   safe: { flex: 1, backgroundColor: colors.canvas },
   top: { flexDirection: 'row', alignItems: 'center', paddingRight: 12 },
   settings: {

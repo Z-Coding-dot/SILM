@@ -1,3 +1,5 @@
+import { captionDirection } from '../../src/localization/captionDirection';
+import { RowsSkeleton, GridSkeleton } from '../../src/components/ui/Skeleton';
 import { useState } from 'react';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import {
@@ -79,7 +81,7 @@ export default function ExploreScreen() {
               </Pressable>
             )}
           </View>
-          {loading && <Text style={styles.intro}>Searching…</Text>}
+          {loading && !result && (query || topic) ? <RowsSkeleton count={3} /> : null}
           {!!error && (
             <Text style={{ color: colors.error }} onPress={() => more()}>
               {error}
@@ -107,6 +109,7 @@ export default function ExploreScreen() {
                 <Feather name="play-circle" color={colors.brand} size={21} />
               </View>
               <View style={styles.reelGrid}>
+                {loading && !result && <GridSkeleton explore />}
                 {visibleReels.map((reel) => (
                   <ReelPreview
                     key={reel.id}
@@ -196,7 +199,14 @@ export default function ExploreScreen() {
                     <Text numberOfLines={1} style={styles.resultTitle}>
                       {post.author.name}
                     </Text>
-                    <Text numberOfLines={2} style={styles.resultCopy}>
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.resultCopy,
+                        !post.image && styles.textPost,
+                        captionDirection(post.caption),
+                      ]}
+                    >
                       {post.caption}
                     </Text>
                     <Text style={styles.resultMeta}>
@@ -247,7 +257,14 @@ export default function ExploreScreen() {
                     <Text numberOfLines={1} style={styles.topicPostName}>
                       {post.author.name}
                     </Text>
-                    <Text numberOfLines={2} style={styles.topicPostCaption}>
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.topicPostCaption,
+                        !post.image && styles.textPost,
+                        captionDirection(post.caption),
+                      ]}
+                    >
                       {post.caption}
                     </Text>
                   </Pressable>
@@ -355,7 +372,14 @@ export default function ExploreScreen() {
                 {!!post.image && (
                   <Image source={{ uri: post.image }} style={styles.resultImageFrame} />
                 )}
-                <Text style={styles.resultCopy} numberOfLines={2}>
+                <Text
+                  style={[
+                    styles.resultCopy,
+                    !post.image && styles.textPost,
+                    captionDirection(post.caption),
+                  ]}
+                  numberOfLines={2}
+                >
                   {post.caption || post.author.name}
                 </Text>
               </Pressable>
@@ -385,6 +409,7 @@ export default function ExploreScreen() {
 }
 
 const useStyles = createThemedStyles((colors) => ({
+  textPost: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   safe: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: 21, paddingTop: 0, paddingBottom: 36 },
   search: {

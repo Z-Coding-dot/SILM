@@ -79,12 +79,34 @@ async function run() {
       const checkbox = page.getByRole('checkbox');
       assert.notEqual(await checkbox.getAttribute('aria-checked'), 'true');
       await checkbox.click({ position: { x: 10, y: 10 } });
+      // Simultaneous server errors stay with their own inputs and clear independently.
+      await page.route(
+        '**/api/v1/auth/register',
+        (r) =>
+          r.fulfill({
+            status: 422,
+            json: {
+              errors: { email: ['Choose another email.'], username: ['Choose another username.'] },
+            },
+          }),
+        { times: 1 },
+      );
       await text('Create account').click();
-      await page.getByLabel('Verification code').waitFor();
+      const emailField = page.getByPlaceholder('you@example.com');
+      const userField = page.getByPlaceholder('your.name');
+      await emailField.locator('../..').getByText('Choose another email.').waitFor();
+      await userField.locator('../..').getByText('Choose another username.').waitFor();
+      await emailField.fill('test@example.test');
+      await text('Choose another email.').waitFor({ state: 'hidden' });
+      await text('Choose another username.').waitFor();
+      await emailField.fill(process.env.SILM_SIGNUP_EMAIL);
+      await userField.fill('@' + username);
+      await text('Create account').click();
+      await page.getByLabel('Verification code digit 1 of 6').waitFor();
       assert.equal(codes.length, 1);
-      await page.getByLabel('Verification code').fill(codes[0]);
-      await text('Verify code').click();
-      await text('Welcome back').waitFor();
+      await page.getByLabel('Verification code digit 1 of 6').fill(codes[0]);
+      await text('For you').waitFor();
+      assert.ok(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')));
       assert.equal(
         (
           await page.request.post(api + '/auth/login', {
@@ -113,24 +135,26 @@ async function run() {
       .waitFor();
     await contact.fill(process.env.SILM_TEST_PHONE || email);
     await next();
-    await page.getByLabel('Verification code').waitFor();
+    await page.getByLabel('Verification code digit 1 of 6').waitFor();
     assert.equal(codes.length, 1);
-    const input = page.getByLabel('Verification code');
+    const input = page.getByLabel('Verification code digit 1 of 6');
     const button = () => page.getByText('Verify code', { exact: true }).click();
     await page.waitForFunction(() =>
       Object.keys(document.querySelector('input') ?? {}).some((k) => k.startsWith('__reactFiber')),
     );
-    await input.fill('12');
+    assert.equal(await page.getByLabel(/^Verification code digit/).count(), 6);
+    await input.focus();
+    await page.keyboard.type('123');
+    await page.keyboard.press('Backspace');
+    assert.equal(await page.getByLabel('Verification code digit 3 of 6').inputValue(), '');
     await button();
     await page.getByText('Enter the 6-digit code to continue.').waitFor();
     await input.fill(codes[0] === '123456' ? '000000' : '123456');
-    await button();
     await page.getByText('Invalid or expired code.').waitFor();
     await page.getByText('Try again', { exact: true }).click();
     await page.getByText('Check your inbox for the new code.').waitFor();
     assert.equal(codes.length, 2);
     await input.fill(codes[1]);
-    await button();
     await page.getByPlaceholder('New password').fill('NewPassword1');
     await page.getByPlaceholder('Confirm password').fill('NoMatch1');
     await page.getByText('Reset password', { exact: true }).click();

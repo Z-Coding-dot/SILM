@@ -1,6 +1,6 @@
 # Route coverage
 
-112 of 112 API operations returned 2xx or 3xx in the Laravel test run. Counts use a method and route template, excluding HEAD and the unused GET alias for broadcast authorization. The provider parameter is shared by Google and Apple. Each test name points to backend/tests/Feature. A successful response does not establish full branch coverage, mobile interaction or live delivery.
+113 of 113 API operations returned 2xx or 3xx in the Laravel test run. Counts use a method and route template, excluding HEAD and the unused GET alias for broadcast authorization. The provider parameter is shared by Google and Apple. Each test name points to backend/tests/Feature. A successful response does not establish full branch coverage, mobile interaction or live delivery.
 
 | Operation | Successful request in test | Other HTTP statuses |
 |---|---|---|
@@ -47,6 +47,7 @@
 | `GET api/v1/me/posts` | `PostTest::test_create_edit_and_delete` |  |
 | `GET api/v1/me/preferences` | `ProfileTest::test_profile_ownership_and_preference_boundaries` | 401 |
 | `PATCH api/v1/me/preferences` | `PrivacyPreferencesTest::test_mention_preference_visibility_and_duplicate_edits`, `ProfileTest::test_profile_ownership_and_preference_boundaries` |  |
+| `PUT api/v1/me/presence` | `MessagingTest::test_foreground_presence_is_private_session_scoped_and_expires` |  |
 | `GET api/v1/me/realtime` | `ActivityTest::test_device_inbox_read_and_invalid_receipt` |  |
 | `GET api/v1/me/reposts` | `PostTest::test_actions_counts_retry_visibility_and_reports` |  |
 | `GET api/v1/me/reposts/reels` | `VideoTest::test_exact_boundary_with_real_video` |  |

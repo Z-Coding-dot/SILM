@@ -54,6 +54,9 @@ class PostCommentController extends Controller
             if ($added && $actor->id !== $recipient) {
                 Activity::record(['user_id' => $recipient, 'actor_id' => $actor->id, 'kind' => $parent ? 'reply' : 'comment', 'target_type' => $this->kind, 'target_id' => $item->id]);
             }
+            if ($added && $item->user_id !== $recipient && $actor->id !== $item->user_id) {
+                Activity::record(['user_id' => $item->user_id, 'actor_id' => $actor->id, 'kind' => 'comment', 'target_type' => $this->kind, 'target_id' => $item->id]);
+            }
 
             return $comment;
         });

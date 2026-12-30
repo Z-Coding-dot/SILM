@@ -1,19 +1,20 @@
+import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
 import { REEL_CAPTION_LIMIT } from '../../src/types/reel';
 import { PhotoCrop, type Crop } from '../../src/components/PhotoCrop';
 import { LocationPicker } from '../../src/components/LocationPicker';
 import {
   uploadImage,
   uploadVideo,
+  VideoProcessingError,
   waitForVideo,
   discardUpload,
 } from '../../src/services/api/media.api';
 import { request } from '../../src/services/api/client';
-import type { CommunityReel } from '../../src/types/reel';
+import { dismissNotice, published, usePublication } from '../../src/store/publication';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -66,8 +67,6 @@ export default function CreatePostScreen() {
   const alert = (_title: string, message: string) => setError(message);
   const [publishing, setPublishing] = useState(false);
   const [video, setVideo] = useState<ImagePicker.ImagePickerAsset & { durationMs: number }>();
-  const [cover, setCover] = useState<ImagePicker.ImagePickerAsset>();
-  const coverUri = cover?.uri;
   const [contentType, setContentType] = useState<'Photo post' | 'Video reel'>('Photo post');
   const isReel = contentType === 'Video reel';
   const caption = isReel ? reelDraft : postDraft;
@@ -77,6 +76,23 @@ export default function CreatePostScreen() {
   const avatarUri = useSocialStore((state) => state.avatarUri);
   const displayName = useSocialStore((state) => state.displayName);
 
+  useEffect(
+    () =>
+      useSocialStore.subscribe((next, prev) => {
+        if (prev.isAuthenticated && !next.isAuthenticated) {
+          controller.current?.abort();
+          cache.current.clear();
+          keys.current = { post: '', reel: '' };
+          setImages([]);
+          setVideo(undefined);
+          setPostDraft('');
+          setReelDraft('');
+          setPlace('');
+          setError('');
+        }
+      }),
+    [],
+  );
   const chooseImage = async () => {
     setError('');
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -113,6 +129,17 @@ export default function CreatePostScreen() {
       return;
     }
     if (lock.current) return;
+    if (isReel && !video) return setError('Select a video to share.');
+    if (!isReel && !caption.trim() && !images.length)
+      return setError('Write a caption or choose a photo before sharing.');
+    const photos: { asset: ImagePicker.ImagePickerAsset; rect: Crop }[] = [];
+    if (!isReel)
+      for (const asset of images) {
+        const rect = crops.current.get(asset.uri)?.read();
+        if (!rect) return setError('Photo is not ready yet.');
+        photos.push({ asset, rect });
+      }
+    dismissNotice();
     lock.current = true;
     setPublishing(true);
     setError('');
@@ -140,29 +167,41 @@ export default function CreatePostScreen() {
         place: place.trim() || null,
         client_id: keys.current[kind],
       };
-      let published: CommunityReel | undefined;
-      if (isReel) {
-        if (!video) throw new Error('Select a video up to 100 seconds long.');
-        if (!cover) throw new Error('Choose a cover photo for this Reel.');
+      router.navigate('/(tabs)');
+      let id: string;
+      if (isReel && video) {
+        const report = (label: string, percent: number | null = null) => {
+          if (!abort.signal.aborted) usePublication.setState({ reelUpload: { label, percent } });
+        };
         setProgress('Uploading video…');
-        const video_id = await upload('video:' + video.uri, () => uploadVideo(video));
+        report('Uploading reel', 0);
+        const video_id = await upload('video:' + video.uri, () =>
+          uploadVideo(video, 'reel', {
+            signal: abort.signal,
+            onProgress: (percent) =>
+              report(percent === 100 ? 'Finishing upload' : 'Uploading reel', percent),
+          }),
+        );
         setProgress('Processing video…');
-        await waitForVideo(video_id, abort.signal);
-        setProgress('Uploading cover…');
-        const cover_id = await upload('cover:' + cover.uri, () => uploadImage(cover, 'cover'));
-        const { data } = await request<{ data: CommunityReel }>('/reels', {
+        report('Processing reel');
+        try {
+          await waitForVideo(video_id, abort.signal);
+        } catch (error) {
+          if (error instanceof VideoProcessingError)
+            cache.current.delete('reel:video:' + video.uri);
+          throw error;
+        }
+        report('Publishing reel');
+        const { data } = await request<{ data: { id: string } }>('/reels', {
+          signal: abort.signal,
           method: 'POST',
-          body: { ...common, video_id, cover_id },
+          body: { ...common, video_id },
         });
-        published = data;
+        id = data.id;
       } else {
-        if (!caption.trim() && !images.length)
-          throw new Error('Write a caption or choose a photo before sharing.');
         const media_ids: string[] = [];
         let photo_ratio: number | undefined;
-        for (const asset of images) {
-          const rect = crops.current.get(asset.uri)?.read();
-          if (!rect) throw new Error('Photo is not ready yet.');
+        for (const { asset, rect } of photos) {
           photo_ratio ??= rect.width / rect.height;
           setProgress('Uploading photo ' + (media_ids.length + 1) + ' of ' + images.length + '…');
           media_ids.push(
@@ -170,34 +209,33 @@ export default function CreatePostScreen() {
           );
         }
         setProgress('Sharing…');
-        await request('/posts', {
+        const { data } = await request<{ data: { id: string } }>('/posts', {
+          signal: abort.signal,
           method: 'POST',
           body: { ...common, audience, media_ids, photo_ratio },
         });
+        id = data.id;
       }
+      if (abort.signal.aborted) return;
       for (const name of used) cache.current.delete(name);
       clear(kind);
       keys.current[kind] = '';
       setPlace('');
       setCaption('');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if (published) {
-        const reel = published;
-        useSocialStore.setState((state) => ({
-          reels: [reel, ...state.reels.filter((item) => item.id !== reel.id)],
-        }));
-        setVideo(undefined);
-        setCover(undefined);
-        router.push({ pathname: '/reels/[id]', params: { id: reel.id } });
-      } else {
+      if (isReel) setVideo(undefined);
+      else {
         setImages([]);
         setAudience('Everyone');
-        router.navigate('/(tabs)');
       }
+      published(kind, id);
     } catch (e) {
-      if (!abort.signal.aborted)
+      if (!abort.signal.aborted) {
         setError(e instanceof Error ? e.message : 'Could not publish. Please retry.');
+        usePublication.setState({ notice: { action: 'edit', kind } });
+      }
     } finally {
+      if (isReel) usePublication.setState({ reelUpload: null });
       lock.current = false;
       setPublishing(false);
       setProgress('');
@@ -212,38 +250,13 @@ export default function CreatePostScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['videos'],
       allowsEditing: false,
-      videoMaxDuration: 100,
       quality: 1,
     });
     if (result.canceled) return;
     const asset = result.assets[0];
-    if (
-      typeof asset.duration !== 'number' ||
-      !Number.isFinite(asset.duration) ||
-      asset.duration <= 0
-    ) {
-      alert(
-        'Video details unavailable',
-        'SILM could not read this video’s duration. Choose another video.',
-      );
-      return;
-    }
-    if (asset.duration > 100000) {
-      alert('Video is too long', 'Reels can be up to 100 seconds long.');
-      return;
-    }
-    setVideo({ ...asset, durationMs: asset.duration });
-    setCover(undefined);
-  };
-
-  const chooseCover = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [9, 16],
-      quality: 1,
-    });
-    if (!result.canceled) setCover(result.assets[0]);
+    // Some Android pickers omit duration. FFprobe validates every uploaded video.
+    const duration = asset.duration ?? 0;
+    setVideo({ ...asset, durationMs: Number.isFinite(duration) ? Math.max(0, duration) : 0 });
   };
 
   const pick = (fn: () => Promise<void>) => () => {
@@ -270,11 +283,7 @@ export default function CreatePostScreen() {
           </Text>
         </Pressable>
       </View>
-      {!!error && (
-        <Text accessibilityRole="alert" style={{ color: colors.error, paddingHorizontal: 16 }}>
-          {error}
-        </Text>
-      )}
+
       <ScrollView
         pointerEvents={publishing ? 'none' : 'auto'}
         keyboardShouldPersistTaps="handled"
@@ -311,10 +320,14 @@ export default function CreatePostScreen() {
             <Text style={styles.handle}>Sharing with the community</Text>
           </View>
         </View>
-        <TextInput
+        <GrowingTextInput
+          minHeight={98}
+          maxHeight={180}
           value={caption}
-          onChangeText={setCaption}
-          multiline
+          onChangeText={(value) => {
+            setError('');
+            setCaption(value);
+          }}
           key={contentType}
           maxLength={isReel ? REEL_CAPTION_LIMIT : 5000}
           placeholder="What would you like to share?"
@@ -322,6 +335,11 @@ export default function CreatePostScreen() {
           style={styles.caption}
           accessibilityLabel={isReel ? 'Reel caption' : 'Post caption'}
         />
+        {!!error && (
+          <Text accessibilityRole="alert" style={{ color: colors.error, paddingHorizontal: 16 }}>
+            {error}
+          </Text>
+        )}
         {isReel && (
           <Text style={{ color: colors.secondary, textAlign: 'right', fontSize: 12 }}>
             {caption.length}/{REEL_CAPTION_LIMIT}
@@ -331,33 +349,23 @@ export default function CreatePostScreen() {
           video ? (
             <View style={styles.previewWrap}>
               <VideoPreview uri={video.uri} />
-              <View pointerEvents="none" style={styles.durationBadge}>
-                <Feather name="video" color="#FFF" size={12} />
-                <Text style={styles.durationText}>
-                  {Math.floor(video.durationMs / 60000)}:
-                  {String(Math.floor((video.durationMs % 60000) / 1000)).padStart(2, '0')}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Choose Reel cover image"
-                onPress={pick(chooseCover)}
-                style={styles.coverPicker}
-              >
-                {coverUri ? (
-                  <Image source={{ uri: coverUri }} style={styles.coverThumb} contentFit="cover" />
-                ) : (
-                  <Feather name="image" color="#FFF" size={14} />
-                )}
-                <Text style={styles.coverPickerText}>
-                  {coverUri ? 'Change cover' : 'Choose cover'}
-                </Text>
-              </Pressable>
+              {video.durationMs > 0 && (
+                <View pointerEvents="none" style={styles.durationBadge}>
+                  <Feather name="video" color="#FFF" size={12} />
+                  <Text style={styles.durationText}>
+                    {video.durationMs > 100000
+                      ? 'First 1:40'
+                      : Math.floor(video.durationMs / 60000) +
+                        ':' +
+                        String(Math.floor((video.durationMs % 60000) / 1000)).padStart(2, '0')}
+                  </Text>
+                </View>
+              )}
+
               <Pressable
                 accessibilityLabel="Remove video"
                 onPress={() => {
                   setVideo(undefined);
-                  setCover(undefined);
                 }}
                 style={styles.remove}
               >
@@ -375,7 +383,9 @@ export default function CreatePostScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.addPhotoTitle}>Choose a video</Text>
-                <Text style={styles.addPhotoSub}>Vertical videos up to 100 seconds</Text>
+                <Text style={styles.addPhotoSub}>
+                  Longer videos use the first 100 seconds · 512 MB max
+                </Text>
               </View>
               <Feather name="plus" color={colors.brand} size={19} />
             </Pressable>
@@ -501,8 +511,6 @@ const useStyles = createThemedStyles((colors) => ({
   name: { color: colors.ink, fontSize: 13, fontWeight: '600' },
   handle: { color: colors.muted, fontSize: 10, marginTop: 3 },
   caption: {
-    minHeight: 98,
-    maxHeight: 180,
     textAlignVertical: 'top',
     color: colors.ink,
     fontSize: 15,
@@ -547,20 +555,6 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 5,
   },
   durationText: { color: '#FFF', fontSize: 10, fontWeight: '700' },
-  coverPicker: {
-    position: 'absolute',
-    left: 10,
-    top: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 9,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    backgroundColor: 'rgba(20,32,25,0.68)',
-  },
-  coverThumb: { width: 17, height: 22, borderRadius: 3 },
-  coverPickerText: { color: '#FFF', fontSize: 9, fontWeight: '600' },
   remove: {
     position: 'absolute',
     top: 10,

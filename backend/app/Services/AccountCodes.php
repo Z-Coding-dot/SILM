@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Resources\AccountResource;
 use App\Models\User;
 use App\Notifications\AccountCode;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,9 @@ class AccountCodes
             if ($row->purpose === 'email') {
                 $user->markEmailAsVerified();
 
-                return ['verified' => true];
+                $expires = now()->addDays(30);
+
+                return ['verified' => true, 'user' => new AccountResource($user), 'token' => $user->createToken('mobile', ['mobile'], $expires)->plainTextToken, 'expires_at' => $expires];
             }
             $grant = (string) Str::uuid();
             DB::table('auth_challenges')->upsert([['user_id' => $user->id, 'id' => $grant, 'purpose' => 'grant', 'digest' => '',

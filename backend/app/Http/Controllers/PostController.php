@@ -6,6 +6,7 @@ use App\Http\Requests\StorePostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
 use App\Models\User;
+use App\Services\Activity;
 use App\Services\Posts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,14 @@ class PostController extends Controller
 
     public function store(StorePostRequest $request)
     {
-        $post = $this->posts->create($request->user(), $request->validated());
+        $post = DB::transaction(function () use ($request) {
+            $post = $this->posts->create($request->user(), $request->validated());
+            if ($post->wasRecentlyCreated) {
+                Activity::published($post->user_id, 'post', $post->id);
+            }
+
+            return $post;
+        });
 
         return $this->show($request, $post->id)->response()->setStatusCode($post->wasRecentlyCreated ? 201 : 200);
     }
@@ -74,7 +82,10 @@ class PostController extends Controller
     public function destroy(Post $post)
     {
         Gate::authorize('delete', $post);
-        $post->delete();
+        DB::transaction(function () use ($post) {
+            $post->delete();
+            DB::table('notifications')->where('target_type', 'post')->where('target_id', $post->id)->delete();
+        });
 
         return response()->noContent();
     }

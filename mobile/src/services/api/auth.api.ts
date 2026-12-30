@@ -31,8 +31,12 @@ export async function login(email: string, password: string) {
     method: 'POST',
     public: true,
     body: { email, password },
+    timeoutMs: 45000,
   });
-  if ('challenge' in data) return data;
+  if (!('token' in data)) {
+    if (data.challenge) return data;
+    throw new ApiError(0, 'Invalid sign-in response.');
+  }
   if (!data.user?.id || !data.token) throw new ApiError(0, 'Unable to start your session.');
   await tokenStore.write(data.token);
   return data.user;
@@ -53,12 +57,13 @@ async function authPost<T>(path: string, body: unknown) {
   const response = await request<{ data: T }>('/auth/' + path, {
     method: 'POST',
     body,
+    timeoutMs: ['register', 'forgot-password', 'resend'].includes(path) ? 45000 : undefined,
     public: true,
   });
   return response.data;
 }
 export const verifyCode = (challenge: string, code: string) =>
-  authPost<{ verified: true } | { grant: string }>('verify', { challenge, code });
+  authPost<Session | { grant: string }>('verify', { challenge, code });
 export const resendCode = (challenge: string) => authPost<Challenge>('resend', { challenge });
 export const resetPassword = (grant: string, password: string, confirmation: string) =>
   request<void>('/auth/reset-password', {

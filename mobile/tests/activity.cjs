@@ -58,11 +58,19 @@ async function run() {
       caption: 'Activity destination',
       client_id: require('node:crypto').randomUUID(),
     });
+    await text('Your post is live.').waitFor();
     await call(viewer, 'PUT', '/posts/' + post.id + '/like');
+    await text('Someone liked your post.').waitFor();
+    await label('Dismiss banner').click();
     await label('Open like from QA Viewer').click();
     await text('Conversation').waitFor();
     assert.equal(new URL(page.url()).pathname, '/post/' + post.id);
     assert.ok((await call(token, 'GET', '/notifications'))[0].read);
+    await call(viewer, 'POST', '/posts/' + post.id + '/comments', {
+      body: 'Lovely',
+      client_id: require('node:crypto').randomUUID(),
+    });
+    await text('Someone commented on your post.').waitFor();
     console.log('Private follow request decisions and single read with deep link passed');
   } catch (e) {
     console.error(e.message.slice(-380), (await page.locator('body').innerText()).slice(-240));

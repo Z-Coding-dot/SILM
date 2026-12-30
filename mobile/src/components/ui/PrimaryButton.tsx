@@ -1,3 +1,4 @@
+import { Loader } from './Loader';
 import * as Haptics from 'expo-haptics';
 import { Pressable, Text, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -9,12 +10,14 @@ export function PrimaryButton({
   title,
   onPress,
   variant = 'primary',
+  busy = false,
   disabled = false,
   style,
 }: {
   title: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'glass';
+  busy?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
 }) {
@@ -24,7 +27,7 @@ export function PrimaryButton({
   return (
     <AnimatedPressable
       accessibilityRole="button"
-      disabled={disabled}
+      disabled={disabled || busy}
       onPressIn={() => {
         // Reanimated shared values are intentionally mutable in event handlers.
         // eslint-disable-next-line react-hooks/immutability
@@ -42,12 +45,16 @@ export function PrimaryButton({
         styles.button,
         variant === 'secondary' && styles.secondary,
         variant === 'glass' && styles.glass,
-        disabled && styles.disabled,
+        disabled && !busy && styles.disabled,
         animatedStyle,
         style,
       ]}
     >
-      <Text style={[styles.text, variant !== 'primary' && styles.secondaryText]}>{title}</Text>
+      {busy ? (
+        <Loader light={variant === 'primary'} />
+      ) : (
+        <Text style={[styles.text, variant !== 'primary' && styles.secondaryText]}>{title}</Text>
+      )}
     </AnimatedPressable>
   );
 }

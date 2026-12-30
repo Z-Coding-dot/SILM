@@ -8,7 +8,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
 class NotificationCreated implements ShouldBroadcast, ShouldDispatchAfterCommit
 {
-    public function __construct(private string $recipient, public string $id) {}
+    public function __construct(private string $recipient, public string $id, private string $kind, private string $targetType) {}
 
     public function broadcastOn(): array
     {
@@ -22,6 +22,6 @@ class NotificationCreated implements ShouldBroadcast, ShouldDispatchAfterCommit
 
     public function broadcastWith(): array
     {
-        return ['id' => $this->id];
+        return ['id' => $this->id, 'kind' => $this->kind, 'target_type' => $this->targetType];
     }
 }

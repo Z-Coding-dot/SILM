@@ -11,6 +11,8 @@ class Conversation extends Model
 {
     use HasUuids;
 
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     protected $table = 'conversations';
 
     public function participants(): BelongsToMany

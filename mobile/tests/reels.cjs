@@ -60,7 +60,19 @@ async function run() {
       client_id: require('node:crypto').randomUUID(),
       caption: 'QA video',
     });
+    await page.route('**/api/v1/reels/' + reel.id, (r) => r.abort(), { times: 1 });
     await page.goto(url + '/reels/' + reel.id, { waitUntil: 'domcontentloaded' });
+    await text('Could not load items. Try again.').click();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (value) => {
+            window.testShare = value;
+          },
+        },
+      });
+    });
     console.log('Reel video processing, cover and publication passed');
     for (const [on, off, prop] of [
       ['Like Reel', 'Unlike Reel', 'liked'],
@@ -69,26 +81,66 @@ async function run() {
     ]) {
       await label(on).click();
       await label(off).waitFor();
+      if (prop === 'liked') {
+        await page.waitForFunction(
+          () =>
+            [...document.querySelectorAll('[data-testid="like-heart"]')].filter(
+              (n) => Number(getComputedStyle(n).opacity) > 0.4,
+            ).length === 1,
+          null,
+          { timeout: 3000 },
+        );
+        await page.waitForFunction(
+          () =>
+            [...document.querySelectorAll('[data-testid="like-heart"]')].every(
+              (n) => Number(getComputedStyle(n).opacity) === 0,
+            ),
+          null,
+          { timeout: 3000 },
+        );
+        console.log('Reel heart appeared and faded');
+      }
       assert.equal((await call('GET', '/reels/' + reel.id))[prop], true);
     }
+    await label('View Reel likes').click();
+    await text('Done').click();
+    const shared = page.waitForResponse(
+      (r) => r.url().endsWith('/shares') && r.request().method() === 'POST',
+    );
+    await label('Share').click();
+    assert.ok((await shared).ok());
+    assert.ok((await page.evaluate(() => window.testShare)).endsWith('silm://reels/' + reel.id));
+    await page.route('**/reels/' + reel.id + '/comments', (r) => r.abort(), { times: 1 });
     await label('Comments').click();
+    await text('Could not load items. Try again.').click();
+    await text('Start the conversation.').waitFor();
+    console.log('Reel retry, likes list, share and comment retry passed');
     await label('Reel comment').fill('QA reel reply');
+    await label('Reel comment').press('Enter');
+    assert.ok((await label('Reel comment').inputValue()).endsWith('\n'));
     await label('Post comment').click();
     await label('Like comment').click();
     await label('Unlike comment').click();
     await label('Like comment').waitFor();
+    assert.equal(await text('Reply').count(), 0);
+    await text('QA reel reply').click({ delay: 850 });
     await text('Reply').click();
     await label('Post comment').click();
     await text('Comments · 2 ×').waitFor();
     const replies = await call('GET', '/reels/' + reel.id + '/comments');
     assert.equal(replies[0].parent_id, replies[1].id);
+    assert.equal(await text('Edit comment').count(), 0);
+    await text('QA reel reply').click({ delay: 850 });
     await text('Edit comment').click();
     await label('Edit comment text').fill('Updated test');
     await text('Save comment').click();
+    await label('Edit comment text').waitFor({state: 'hidden'});
+    await page.getByLabel('Dismiss comment actions').waitFor({state: 'hidden'});
     await page
       .getByText(/Updated test/)
       .first()
       .waitFor();
+    await text('Updated test').click({ delay: 850 });
     await text('Delete comment').click();
     await text('Confirm delete').click();
     await label('Close comments').click();
@@ -98,6 +150,13 @@ async function run() {
     await label('Save').waitFor();
     await label('Undo repost').click();
     await label('Repost').waitFor();
+    await label('Unlike Reel').click();
+    await label('Like Reel').waitFor();
+    await page
+      .getByLabel(/^(Play|Pause) reel$/)
+      .last()
+      .dblclick();
+    await label('Unlike Reel').waitFor();
     await label('Unlike Reel').click();
     await label('Like Reel').waitFor();
     console.log('Reel actions, comments, reload and undo passed');

@@ -1,37 +1,45 @@
+import { CopyableText, CopyNotice } from './ui/CopyableText';
+import { captionDirection } from '../localization/captionDirection';
 import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View, type TextStyle } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FeedPost } from '../types/social';
 import { createThemedStyles, useColors } from '../theme/tokens';
 import { Avatar } from './Avatar';
 
-export function PostCaption({ post, style }: { post: FeedPost; style: TextStyle }) {
+export function PostCaption({ post }: { post: FeedPost }) {
   const [open, setOpen] = useState(false);
   const colors = useColors();
   const styles = useStyles();
+  if (!post.caption.trim()) return null;
+  const direction = captionDirection(post.caption);
   const long = post.caption.length > 140 || /\n.*\n.*\n/.test(post.caption);
   const close = () => setOpen(false);
   const preview = (
-    <Text style={style} numberOfLines={long ? 3 : undefined}>
-      <Text style={styles.handle}>{post.author.handle} </Text>
+    <CopyableText
+      selectable
+      fullText={post.caption}
+      style={[post.image ? styles.caption : styles.textPost, direction]}
+      numberOfLines={long && post.image ? 3 : undefined}
+    >
       {long
         ? post.caption
             .slice(0, 140)
             .replace(/[\uD800-\uDBFF]$/, '')
             .trimEnd() + '…'
         : post.caption}
-    </Text>
+    </CopyableText>
   );
   if (!long) return preview;
   return (
     <>
+      {preview}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={'See more from ' + post.author.name}
         onPress={() => setOpen(true)}
       >
-        {preview}
         <Text style={styles.more}>See more</Text>
       </Pressable>
       {open && (
@@ -62,13 +70,16 @@ export function PostCaption({ post, style }: { post: FeedPost; style: TextStyle 
               persistentScrollbar
               contentContainerStyle={styles.content}
             >
-              {/* On Android, let swipes over the text reach the reader directly. */}
-              <View pointerEvents={Platform.OS === 'android' ? 'none' : 'auto'}>
-                <Text selectable={Platform.OS !== 'android'} style={styles.body}>
-                  {post.caption}
-                </Text>
-              </View>
+              <CopyableText
+                reader
+                selectable
+                fullText={post.caption}
+                style={[styles.body, direction]}
+              >
+                {post.caption}
+              </CopyableText>
             </ScrollView>
+            <CopyNotice reader />
           </SafeAreaView>
         </Modal>
       )}
@@ -98,5 +109,13 @@ const useStyles = createThemedStyles((colors) => ({
   handle: { fontSize: 12, fontWeight: '600', color: colors.ink },
   more: { fontSize: 12, color: colors.brand, fontWeight: '600', paddingVertical: 6 },
   content: { padding: 22, paddingBottom: 40 },
+  caption: { color: colors.ink, fontSize: 15, lineHeight: 22, marginTop: 10 },
+  textPost: {
+    color: colors.ink,
+    fontSize: 17,
+    lineHeight: 25,
+    fontWeight: '700',
+    paddingVertical: 8,
+  },
   body: { fontSize: 17, lineHeight: 27, color: colors.ink },
 }));

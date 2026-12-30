@@ -1,3 +1,10 @@
+import { SendingPreview } from '../ui/SendingPreview';
+import { GrowingTextInput } from '../ui/GrowingTextInput';
+import { captionDirection } from '../../localization/captionDirection';
+import { useLikeHeart } from '../LikeHeart';
+import { Image } from 'expo-image';
+import { Loader } from '../ui/Loader';
+import { RowsSkeleton, ReelSkeleton } from '../ui/Skeleton';
 import { ManageComment } from '../ManageComment';
 import { Connections } from '../Connections';
 import { tabBarOffset, useTabBarScrollHandler } from '../navigation/scrollVisibility';
@@ -11,7 +18,6 @@ import { ReelControls } from './ReelControls';
 import { CommentHeart } from '../CommentHeart';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   FlatList,
@@ -22,7 +28,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -33,7 +38,6 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { router, useIsFocused, useNavigation } from 'expo-router';
 import { tabBarHeight, tabBarBottom } from '../navigation/metrics';
-import * as Haptics from 'expo-haptics';
 import { PlaybackProgress } from '../PlaybackProgress';
 import Animated, {
   Easing,
@@ -43,8 +47,6 @@ import Animated, {
   withTiming,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
-  withSpring,
 } from 'react-native-reanimated';
 import { useColors, createThemedStyles } from '../../theme/tokens';
 import { Avatar } from '../Avatar';
@@ -81,6 +83,7 @@ function ReelSlide({
 }) {
   const colors = useColors();
   const styles = useStyles();
+  const commentInput = useRef<React.ComponentRef<typeof GrowingTextInput>>(null);
   const blurTarget = useRef<React.ComponentRef<typeof View>>(null);
   const blurStyle = useAnimatedStyle(() => {
     const distance = Math.abs(pageOffset.value - index);
@@ -109,16 +112,24 @@ function ReelSlide({
   const { reposted, likes, liked, saved } = reel;
   const [likesOpen, showLikes] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const { act, draft, setDraft, page, heart, error, submit, reply, setReply } = useReelActions(
-    reel,
-    sheetOpen,
-    update,
-    onDismiss,
-  );
-  const onLike = () => act('like');
+  const {
+    act,
+    draft,
+    setDraft,
+    page,
+    heart,
+    error,
+    posting,
+    commentError,
+    setCommentError,
+    submit,
+    reply,
+    setReply,
+  } = useReelActions(reel, sheetOpen, update, onDismiss);
+  const likeHeart = useLikeHeart();
+  const onLike = () => act('like', undefined, likeHeart.show);
   const onSave = () => act('bookmark');
   const onFollow = () => act('follow');
-  const likeScale = useSharedValue(1);
   const paused = useSharedValue(false);
   const [hint, setHint] = useState('');
 
@@ -130,8 +141,7 @@ function ReelSlide({
   };
   const likeVideo = () => {
     if (!liked) onLike();
-    Haptics.selectionAsync();
-    likeScale.set(withSequence(withSpring(1.6), withSpring(1)));
+    else likeHeart.show();
   };
   const startHold = (left: boolean) => {
     if (left) {
@@ -152,6 +162,7 @@ function ReelSlide({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const description = reel.place ? reel.place + ' \u00b7 ' + reel.caption : reel.caption;
+  const direction = captionDirection(reel.caption || reel.place);
   const longCaption = description.length > 90 || description.includes('\n');
   const toggleDescription = () => setExpanded((value) => !value);
   useEffect(() => {
@@ -175,8 +186,6 @@ function ReelSlide({
       track();
     };
   }, [active, playing, optionsOpen, sheetOpen, reel.durationMs, reel.id]);
-
-  const likeStyle = useAnimatedStyle(() => ({ transform: [{ scale: likeScale.value }] }));
 
   useEffect(() => {
     // Synchronize a native player property with its React control state.
@@ -223,6 +232,13 @@ function ReelSlide({
           contentFit="cover"
           nativeControls={false}
         />
+        {buffering && !!reel.thumbnailUri && (
+          <Image
+            source={{ uri: reel.thumbnailUri }}
+            contentFit="cover"
+            style={StyleSheet.absoluteFill}
+          />
+        )}
       </BlurTargetView>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, blurStyle]}>
         <BlurView
@@ -248,7 +264,9 @@ function ReelSlide({
         </View>
       ) : null}
       {buffering && !playbackError && (
-        <ActivityIndicator style={styles.loader} color="#FFFFFF" size="large" />
+        <View pointerEvents="none" style={styles.loader}>
+          <Loader light />
+        </View>
       )}
       {playbackError && (
         <Pressable
@@ -279,6 +297,7 @@ function ReelSlide({
       >
         <Feather name={muted ? 'volume-x' : 'volume-2'} color="#FFF" size={17} />
       </Pressable>
+      {likeHeart.overlay}
       <SafeAreaView edges={['top']} pointerEvents="box-none" style={styles.overlay}>
         <Animated.View style={[styles.topBar, inTab && headerMotion]}>
           <Pressable
@@ -344,7 +363,7 @@ function ReelSlide({
                 accessibilityState={{ expanded }}
                 onPress={toggleDescription}
               >
-                <Text style={styles.caption}>{description}</Text>
+                <Text style={[styles.caption, direction]}>{description}</Text>
               </Pressable>
             </ScrollView>
           ) : longCaption ? (
@@ -354,12 +373,12 @@ function ReelSlide({
               accessibilityState={{ expanded }}
               onPress={toggleDescription}
             >
-              <Text numberOfLines={2} style={styles.caption}>
+              <Text numberOfLines={2} style={[styles.caption, direction]}>
                 {description}
               </Text>
             </Pressable>
           ) : (
-            <Text style={styles.caption}>{description}</Text>
+            <Text style={[styles.caption, direction]}>{description}</Text>
           )}
           {longCaption && (
             <Pressable
@@ -392,24 +411,13 @@ function ReelSlide({
             accessibilityRole="button"
             accessibilityLabel={liked ? 'Unlike Reel' : 'Like Reel'}
             accessibilityValue={{ text: String(likes) }}
-            onPress={() => {
-              onLike();
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              // Reanimated shared values are intentionally mutable in press handlers.
-              // eslint-disable-next-line react-hooks/immutability
-              likeScale.value = withSequence(
-                withSpring(1.35, { damping: 7 }),
-                withSpring(1, { damping: 11 }),
-              );
-            }}
+            onPress={onLike}
           >
-            <Animated.View style={likeStyle}>
-              <Ionicons
-                name={liked ? 'heart' : 'heart-outline'}
-                size={25}
-                color={liked ? '#FF3040' : '#FFF'}
-              />
-            </Animated.View>
+            <Ionicons
+              name={liked ? 'heart' : 'heart-outline'}
+              size={25}
+              color={liked ? '#FF3040' : '#FFF'}
+            />
             <Text
               accessibilityLabel="View Reel likes"
               onPress={(e) => {
@@ -519,9 +527,13 @@ function ReelSlide({
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.commentList}
               ListEmptyComponent={
-                <Text style={styles.noComments}>
-                  {page.loading ? 'Loading comments…' : page.error ? '' : 'Start the conversation.'}
-                </Text>
+                page.loading ? (
+                  <RowsSkeleton count={3} />
+                ) : (
+                  <Text style={styles.noComments}>
+                    {page.error ? '' : 'Start the conversation.'}
+                  </Text>
+                )
               }
               ListFooterComponent={
                 page.cursor || page.error ? (
@@ -533,38 +545,29 @@ function ReelSlide({
               renderItem={({ item }) => (
                 <View style={styles.commentRow}>
                   <Avatar uri={item.author.avatar ?? ''} size={30} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.commentText}>
-                      <Text style={styles.commentName}>{item.author.name} </Text>
-                      {item.body}
-                    </Text>
-                    <ManageComment
-                      item={item}
-                      reel
-                      onChange={(saved) => {
-                        if (saved)
-                          page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c)));
-                        else {
-                          if (reply?.id === item.id) {
-                            setReply(null);
-                            setDraft('');
-                          }
-                          void page.refresh();
-                          request<{ data: Reel }>('/reels/' + reel.id)
-                            .then((r) => update({ comments: r.data.comments }))
-                            .catch(() => update({ comments: Math.max(0, reel.comments - 1) }));
+                  <ManageComment
+                    item={item}
+                    onReply={() => {
+                      setReply(item);
+                      setDraft('@' + item.author.handle + ' ');
+                      commentInput.current?.focus();
+                    }}
+                    reel
+                    onChange={(saved) => {
+                      if (saved)
+                        page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c)));
+                      else {
+                        if (reply?.id === item.id) {
+                          setReply(null);
+                          setDraft('');
                         }
-                      }}
-                    />
-                    <Pressable
-                      onPress={() => {
-                        setReply(item);
-                        setDraft('@' + item.author.handle + ' ');
-                      }}
-                    >
-                      <Text style={{ color: colors.brand }}>Reply</Text>
-                    </Pressable>
-                  </View>
+                        void page.refresh();
+                        request<{ data: Reel }>('/reels/' + reel.id)
+                          .then((r) => update({ comments: r.data.comments }))
+                          .catch(() => update({ comments: Math.max(0, reel.comments - 1) }));
+                      }
+                    }}
+                  />
                   <CommentHeart id={item.id} active={item.liked} onToggle={() => heart(item)} />
                 </View>
               )}
@@ -579,25 +582,45 @@ function ReelSlide({
                 <Text style={{ color: colors.brand }}>Cancel reply</Text>
               </Pressable>
             )}
-            <View style={[styles.composer, { marginBottom: insets.bottom + 20 }]}>
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="Add a comment…"
-                placeholderTextColor={colors.muted}
-                style={styles.commentInput}
-                returnKeyType="send"
-                maxLength={300}
-                accessibilityLabel="Reel comment"
-                onSubmitEditing={submit}
-              />
-              <Pressable
-                accessibilityLabel="Post comment"
-                disabled={!draft.trim()}
-                onPress={submit}
-              >
-                <Feather name="arrow-up-circle" size={23} color={colors.brand} />
-              </Pressable>
+            <View style={{ marginBottom: insets.bottom + 20 }}>
+              <SendingPreview body={posting} />
+              <View style={styles.composer}>
+                <GrowingTextInput
+                  ref={commentInput}
+                  minHeight={36}
+                  maxHeight={116}
+                  editable={!posting}
+                  value={posting ? '' : draft}
+                  onChangeText={(value) => {
+                    setCommentError('');
+                    setDraft(value);
+                  }}
+                  placeholder="Add a comment…"
+                  placeholderTextColor={colors.muted}
+                  style={styles.commentInput}
+                  maxLength={300}
+                  accessibilityLabel="Reel comment"
+                />
+                <Pressable
+                  accessibilityLabel="Post comment"
+                  accessibilityRole="button"
+                  style={{
+                    width: 48,
+                    minHeight: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  disabled={!!posting || !draft.trim()}
+                  onPress={submit}
+                >
+                  <Feather name="arrow-up-circle" size={23} color={colors.brand} />
+                </Pressable>
+              </View>
+              {!!commentError && (
+                <Text accessibilityRole="alert" style={{ color: colors.fieldError }}>
+                  {commentError}
+                </Text>
+              )}
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -734,12 +757,21 @@ export function ReelsScreen({ initialId, inTab = false }: { initialId?: string; 
   if (!reels.length && (page.loading || page.error))
     return (
       <View style={[styles.root, styles.emptyReels]}>
-        <Pressable disabled={page.loading} onPress={page.refresh}>
-          <Text style={styles.emptyReelsTitle}>{page.error || 'Loading Reels…'}</Text>
-        </Pressable>
-        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}>
-          <Text style={styles.emptyReelsCopy}>Go back</Text>
-        </Pressable>
+        {page.loading && !page.error && <ReelSkeleton inTab={inTab} />}
+        {!!page.error && (
+          <Pressable disabled={page.loading} onPress={page.refresh}>
+            <Text style={styles.emptyReelsTitle}>{page.error}</Text>
+          </Pressable>
+        )}
+        {(!!page.error || !inTab) && (
+          <SafeAreaView edges={['top']} style={!page.error && styles.loadingBack}>
+            <Pressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            >
+              <Text style={styles.emptyReelsCopy}>Go back</Text>
+            </Pressable>
+          </SafeAreaView>
+        )}
       </View>
     );
   if (reels.length === 0) {
@@ -815,6 +847,7 @@ const useStyles = createThemedStyles((colors) => ({
   emptyReels: { alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
   emptyReelsTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   emptyReelsCopy: { color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center' },
+  loadingBack: { position: 'absolute', top: 16, left: 18 },
   emptyReelsButton: {
     marginTop: 7,
     paddingHorizontal: 18,
@@ -945,8 +978,6 @@ const useStyles = createThemedStyles((colors) => ({
   commentList: { paddingVertical: 12, gap: 13 },
   noComments: { color: colors.muted, textAlign: 'center', marginTop: 30, fontSize: 12 },
   commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  commentText: { flex: 1, color: colors.secondary, fontSize: 11, lineHeight: 17, paddingTop: 2 },
-  commentName: { color: colors.ink, fontWeight: '700' },
   composer: {
     minHeight: 48,
     flexDirection: 'row',
@@ -957,5 +988,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
-  commentInput: { flex: 1, color: colors.ink, fontSize: 12, paddingVertical: 8 },
+  commentInput: { flex: 1, color: colors.ink, fontSize: 14, lineHeight: 20, paddingVertical: 8 },
 }));

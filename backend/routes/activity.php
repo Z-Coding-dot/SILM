@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\PresenceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::put('me/presence', PresenceController::class);
     Route::get('me/realtime', function (Request $request) {
         $reverb = config('broadcasting.connections.reverb');
 

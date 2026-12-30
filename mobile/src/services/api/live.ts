@@ -4,6 +4,8 @@ import { AppState } from 'react-native';
 import { request, ApiError } from './client';
 import { tokenStore } from './token';
 type ChannelEvent = {
+  kind?: string;
+  target_type?: string;
   id?: string;
   presence?: { ids?: string[] };
   user_id?: string;

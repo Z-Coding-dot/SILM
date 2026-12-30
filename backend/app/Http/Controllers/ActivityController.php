@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\PersonResource;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class ActivityController extends Controller
@@ -23,7 +24,7 @@ class ActivityController extends Controller
         $edges = DB::table('follows')->where('user_id', $request->user()->id)->whereIn('target_id', $actors->keys())->get()->keyBy('target_id');
         $page->through(fn ($n) => ['id' => $n->id, 'user' => new PersonResource($actors->get($n->actor_id)), 'kind' => $n->kind,
             'relationship' => $edges->has($n->actor_id) ? ($edges[$n->actor_id]->accepted_at ? 'following' : 'pending') : 'none',
-            'target_type' => $n->target_type, 'target_id' => $n->target_id, 'read' => $n->read_at !== null, 'created_at' => $n->created_at]);
+            'target_type' => $n->target_type, 'target_id' => $n->target_id, 'read' => $n->read_at !== null, 'created_at' => Carbon::parse($n->created_at)->toISOString()]);
 
         return response()->json($page->toArray() + ['unread' => $unread]);
     }

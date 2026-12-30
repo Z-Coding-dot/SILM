@@ -1,3 +1,4 @@
+import { Loader } from '../src/components/ui/Loader';
 import { Feather } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,7 +49,7 @@ export default function PrivacyScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.info}>
           <Feather name="shield" size={18} color={colors.brand} />
-          <Text style={styles.infoText}>{account.status}</Text>
+          {account.loading ? <Loader /> : <Text style={styles.infoText}>{account.status}</Text>}
         </View>
         {!!account.error && (
           <Pressable accessibilityRole="button" onPress={account.retry}>

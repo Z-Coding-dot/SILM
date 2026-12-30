@@ -36,24 +36,39 @@ async function run() {
     const deliver = (body) =>
       call(viewer, 'POST', base + '/messages', { body, client_id: require('crypto').randomUUID() });
     await deliver('Hello there');
+    await page.addInitScript(() => {
+      window.incomingSounds = 0;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        if (this instanceof HTMLAudioElement && this.src.includes('incoming'))
+          this.addEventListener('playing', () => window.incomingSounds++, { once: true });
+        return play.call(this);
+      };
+    });
     await page.goto(origin + '/messages', { waitUntil: 'domcontentloaded' });
     await text('Hello there').click();
-    await text('Connected').waitFor();
+    await text('Offline').waitFor();
     const second = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await second.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), viewer);
-    await second.goto(origin + '/messages/' + me.id, {
+    await second.goto(origin + '/profile', {
       waitUntil: 'domcontentloaded',
       timeout: 90000,
     });
-    await text('Online in chat').waitFor();
+    await text('Online').waitFor();
+    await second.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await text('Offline').waitFor();
     await second.close();
-    await text('Connected').waitFor();
     console.log('Authorized presence join and leave passed');
     await text('Hello there').waitFor();
     await call(viewer, 'POST', base + '/typing', { typing: true });
     await text('Typing…').waitFor();
     await deliver('Incoming message');
     await text('Incoming message').waitFor();
+    await page.waitForFunction(() => window.incomingSounds === 1, null, { timeout: 6000 });
+    console.log('One incoming sound played');
     const input = page.getByPlaceholder('Write a message…');
     await input.fill('Delivered once');
     await page.route(
@@ -71,6 +86,7 @@ async function run() {
       .last()
       .waitFor();
     await label('Send message').click();
+    await label('Sending message').waitFor({ state: 'hidden' });
     await text('Delivered once').waitFor();
     const rows = await call(viewer, 'GET', base + '/messages');
     assert.equal(rows.length, 3);
@@ -80,6 +96,7 @@ async function run() {
       .getByText(/· Read/)
       .last()
       .waitFor();
+    assert.equal(await page.evaluate(() => window.incomingSounds), 1);
     console.log('Live message, retry, typing and reads passed');
     await input.blur();
     await page.waitForFunction(
@@ -92,12 +109,27 @@ async function run() {
     await label('Add photo').click({ timeout: 8000 });
     const picker = await picking;
     assert.ok(picker);
+    const uploaded = page.waitForResponse(
+      (r) => r.url().endsWith(base + '/messages') && r.request().method() === 'POST',
+    );
     await picker.setFiles({ name: 'chat.png', mimeType: 'image/png', buffer });
+    assert.ok((await uploaded).ok());
     await label('View full photo').click();
-    await label('Close photo').click();
+    await label('Full screen photo').waitFor();
+    await require('./swipe.cjs')(page, false);
+    await label('Full screen photo').waitFor({ state: 'hidden' });
     await label('Back to messages').click();
+    const searched = page.waitForResponse(
+      (r) => r.url().includes('/conversations?q=' + encodeURIComponent(peer.name)) && r.ok(),
+    );
     await label('Search people').fill(peer.name);
-    await label('Archive chat with ' + peer.name).click();
+    await searched;
+    const archived = page.waitForResponse((r) => r.url().endsWith(base + '/archive'), {
+      timeout: 10000,
+    });
+    page.once('dialog', (dialog) => dialog.accept());
+    await label('Open chat with ' + peer.name).click({ delay: 800 });
+    assert.ok((await archived).ok());
     await text('No conversations yet.').waitFor();
     assert.equal((await call(token, 'GET', '/conversations')).length, 0);
     console.log('Photo, search and archive passed');

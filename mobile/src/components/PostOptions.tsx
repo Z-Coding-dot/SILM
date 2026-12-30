@@ -1,10 +1,11 @@
+import { GrowingTextInput } from './ui/GrowingTextInput';
+import { captionDirection } from '../localization/captionDirection';
 import { useSocialStore } from '../store/useSocialStore';
 import { REEL_CAPTION_LIMIT } from '../types/reel';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   ScrollView,
-  TextInput,
   Modal,
   Platform,
   Pressable,
@@ -171,7 +172,7 @@ export function PostOptions(props: Props) {
                 <Text numberOfLines={1} style={styles.title}>
                   {post.author.name}
                 </Text>
-                <Text numberOfLines={2} style={styles.caption}>
+                <Text numberOfLines={2} style={[styles.caption, captionDirection(post.caption)]}>
                   {post.caption}
                 </Text>
               </View>
@@ -204,19 +205,20 @@ export function PostOptions(props: Props) {
                 <View style={{ paddingVertical: 14, gap: 14 }}>
                   {mode === 'edit' ? (
                     <>
-                      <TextInput
+                      <GrowingTextInput
+                        minHeight={92}
+                        maxHeight={180}
                         autoFocus
                         accessibilityLabel={'Edit ' + kind + ' caption'}
                         value={draft}
                         onChangeText={setDraft}
-                        multiline
-                        maxLength={reel ? REEL_CAPTION_LIMIT : undefined}
+                        maxLength={reel ? REEL_CAPTION_LIMIT : 5000}
                         style={{
                           color: colors.ink,
                           backgroundColor: colors.canvasAlt,
                           padding: 14,
-                          minHeight: 92,
-                          maxHeight: 180,
+                          fontSize: 15,
+                          lineHeight: 22,
                           borderRadius: 14,
                         }}
                       />

@@ -10,10 +10,11 @@
 |POST /auth/login|Send email and password. Verified accounts receive data.user, token and expires_at for 30 days. Unverified accounts receive 202 with a challenge|
 |POST /auth/forgot-password|Email in contact. Returns 202 and opaque challenge. SMS unavailable|
 |POST /auth/resend|Send challenge and replace it with returned challenge|
-|POST /auth/verify|Send challenge and six-digit code string. Ten-minute window and five attempts. Returns verified or a five-minute reset grant|
+|POST /auth/verify|Send challenge and six-digit code string. Ten-minute window and five attempts. Email verification returns verified, user, token and expires_at immediately. Recovery returns only a five-minute reset grant|
 |POST /auth/reset-password|Send grant, password and password_confirmation. Success revokes tokens and sessions|
 |POST /auth/{provider}/start|Supply web as a boolean. Open data.url in a system browser. Keep data.proof in memory until the callback. The return URL is fixed by the server|
 |GET /auth/google/callback or POST /auth/apple/callback|One-use state and authorization code. Redirects to the app with a short-lived ticket. Use ticket and proof in place of identity_token and nonce for sign-in or linking|
+|PUT /me/presence|Bearer. Send active (boolean) and optional peers (up to 100 public UUIDs). Returns online IDs of visible conversation peers. The foreground lease lasts 35 seconds per signed-in session and respects both activity settings.|
 |GET /me/realtime|Authenticated user UUID, public socket key, port and presence preference. Authorize each channel through POST /broadcasting/auth|
 |POST /auth/{provider}/nonce|google or apple. Send returned nonce through provider and return the identical claim within five minutes|
 |POST /auth/{provider}|Send nonce and identity_token. First registration also requires name, username and accepted=true. Matching email alone cannot link an account|
@@ -35,19 +36,19 @@ All IDs below are UUIDs. Send fresh client_id values for new posts, stories, ree
 |GET /users/{id}, /users/{id}/followers and /users/{id}/following|Public summary and visibility metadata. Connection lists require an allowed account|
 |PUT or DELETE /users/{id}/follow or /block|Create or remove a directed relationship. A private follow starts pending. Blocking clears follows in both directions|
 |GET /me/blocks and /me/follow-requests|Paged accounts. PUT or DELETE /me/follow-requests/{id} accepts or rejects an incoming request|
-|POST /media|Multipart image purpose avatar, post, cover, story or chat. DELETE /media/{id} queues removal of unattached owned files|
-|POST /media/videos|Multipart MP4 or MOV, purpose reel or story_video. Returns 202. GET /media/{id} returns owner-only pending, failed, rejected or ready state. Only ready media can be published|
+|POST /media|Multipart image purpose avatar, post, cover, story or chat. Validated chat uploads retain the original bytes and may include metadata. DELETE /media/{id} queues removal of unattached owned files|
+|POST /media/videos|Multipart MP4, M4V or MOV. For reel, upload up to 512 MiB. The worker keeps the first 100 seconds and generates a thumbnail. For story_video, upload up to 150 MiB. Returns 202. GET /media/{id} returns owner-only pending, failed, rejected or ready state. Only ready media can be published|
 |GET /feed, /users/{id}/posts, /me/posts, /me/bookmarks, /me/reposts|Post pages. Feed filter is for-you or following. Use the cursor from the last page|
 |POST /posts or /reels|Caption, place, audience and client_id. Post accepts ordered media_ids and photo_ratio. Reel requires video_id, with optional cover_id and audio_title|
 |GET, PATCH, DELETE /posts/{id} or /reels/{id}|Visible detail, owner edit or soft delete. GET /reels lists playable clips. POST /reels/{id}/views takes watched_ms. GET /me/bookmarks/reels and /me/reposts/reels return separate clip pages|
 |Under /posts/{id} and /reels/{id}|GET likes. PUT or DELETE like, bookmark, repost and interest. Interest takes value more or less. POST shares takes client_id. GET or POST comments with body, client_id and optional parent_id|
 |/comments/{id} or /reel-comments/{id}|PATCH body, DELETE own comment, PUT or DELETE /like|
 |POST /reports|target_type user, post, reel or story, target_id and optional reason|
-|GET /stories, /users/{id}/stories and /stories/{id}|Visible active items. POST /stories takes media_id, caption, place, audience and client_id. DELETE owner item, PUT view, PUT or DELETE like, POST replies with body and client_id|
+|GET /stories, /users/{id}/stories and /stories/{id}|Visible active items. POST /stories requires client_id and either a ready media_id or a nonblank text caption. Captions may be up to 160 characters. Place and audience are optional. Text stories return null image and video fields. DELETE owner item, PUT view, PUT or DELETE like, POST replies with body and client_id|
 |GET or POST /conversations|Filter with q or resolve by peer_id. GET /conversations/unread returns total unread|
 |Under /conversations/{id}|GET messages or messages/{id}. POST messages with client_id, body or attachment_id, optional post_id or reel_id. PUT read with message_id, PUT archive and POST typing with boolean typing|
-|POST /broadcasting/auth|Bearer, socket_id and channel_name. Subscribe to private-conversations.{id}, private-users.{id} or presence-online.{conversation_id}. Fetch message by ID after message.created. Other events are message.read, typing and notification.created|
-|GET /notifications|Page with unread total. PUT /notifications/read-all or /notifications/{id}/read. DELETE /notifications/{id}|
+|POST /broadcasting/auth|Bearer, socket_id and channel_name. Subscribe to private-conversations.{id}, private-users.{id} or presence-online.{conversation_id}. Fetch message by ID after message.created. Other events are message.read, typing and notification.created (id, kind, target_type)|
+|GET /notifications|Page with unread total. A new post or Reel generates one published entry for the owner. Other users’ likes and comments notify the owner. Replies also notify the parent author, excluding self and duplicate recipients. Deleting the item removes its alerts. PUT /notifications/read-all or /notifications/{id}/read. DELETE /notifications/{id}|
 |PUT /me/devices|Installation UUID id and expo_token. DELETE /me/devices/{id} removes a registration. Revoking the bound session also removes it|
 |GET /search|q and topic. Four independent groups return items and next_cursor. Send users_cursor, posts_cursor, reels_cursor or tags_cursor|
 

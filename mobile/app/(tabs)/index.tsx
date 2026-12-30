@@ -1,3 +1,9 @@
+import { ManageComment } from '../../src/components/ManageComment';
+import { SendingPreview } from '../../src/components/ui/SendingPreview';
+import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
+import { useLikeHeart } from '../../src/components/LikeHeart';
+import { Loader } from '../../src/components/ui/Loader';
+import { StoriesSkeleton, ReelRailSkeleton, PostSkeleton } from '../../src/components/ui/Skeleton';
 import { useHomeMedia } from '../../src/services/api/home.api';
 import { sharePost } from '../../src/components/sharePost';
 import { RepostButton } from '../../src/components/RepostButton';
@@ -5,7 +11,6 @@ import { PostCaption } from '../../src/components/PostCaption';
 import { CommentHeart } from '../../src/components/CommentHeart';
 import { PostOptions } from '../../src/components/PostOptions';
 import { useEffect, useRef, useState } from 'react';
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { router, useIsFocused } from 'expo-router';
@@ -17,7 +22,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,8 +34,6 @@ import Animated, {
   withRepeat,
   useAnimatedStyle,
   useSharedValue,
-  withSequence,
-  withSpring,
 } from 'react-native-reanimated';
 import { Avatar } from '../../src/components/Avatar';
 import { request } from '../../src/services/api/client';
@@ -171,36 +173,48 @@ function Post({
   const following = row.relationship === 'following';
   const [commentEntries, setEntries] = useState<CommentRow[]>([]);
   const [error, setError] = useState('');
+  const [posting, setPosting] = useState('');
+  const [commentError, setCommentError] = useState('');
+  const commentLock = useRef(false);
   const busy = useRef(false);
-  const pendingComment = useRef({ body: '', id: '' });
-  const run = async (fn: () => Promise<void>) => {
+  const commentLoad = useRef<AbortController | null>(null);
+  const [reply, setReply] = useState<CommentRow | null>(null);
+  const commentInput = useRef<React.ComponentRef<typeof GrowingTextInput>>(null);
+  const pendingComment = useRef({ key: '', id: '' });
+  const run = async (fn: () => Promise<void>, fail = setError, preview = '') => {
     if (!signed) {
       router.push('/(auth)/sign-in');
       return;
     }
-    if (busy.current) return;
-    busy.current = true;
-    setError('');
+    const guard = preview ? commentLock : busy;
+    if (guard.current) return;
+    guard.current = true;
+    if (preview) setPosting(preview);
+    fail('');
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Please try again.');
+      fail(e instanceof Error ? e.message : 'Please try again.');
     } finally {
-      busy.current = false;
+      if (preview) setPosting('');
+      guard.current = false;
     }
   };
+  const heart = useLikeHeart();
   const change = (action: string, active: boolean) =>
     run(async () => {
       const { data } = await request<{ data: { active: boolean; count: number } }>(
         path + '/' + action,
         { method: active ? 'DELETE' : 'PUT' },
       );
-      if (action === 'like') update({ liked: data.active, likes: data.count });
-      else if (action === 'bookmark') update({ saved: data.active, saves: data.count });
+      if (action === 'like') {
+        update({ liked: data.active, likes: data.count });
+        if (data.active) heart.show();
+      } else if (action === 'bookmark') update({ saved: data.active, saves: data.count });
       else update({ reposted: data.active, reposts: data.count });
     });
   const onSave = () => change('bookmark', saved);
-  const onLike = () => change('like', liked);
+  const like = () => change('like', liked);
   const onFollow = () =>
     run(async () => {
       const { data } = await request<{ data: { state: PostRow['relationship'] } }>(
@@ -211,16 +225,25 @@ function Post({
     });
   const open = () => router.push({ pathname: '/post/[id]', params: { id: row.id } });
   const onComment = (body: string) =>
-    run(async () => {
-      if (body !== pendingComment.current.body) pendingComment.current = { body, id: randomUUID() };
-      await request(path + '/comments', {
-        method: 'POST',
-        body: { body, client_id: pendingComment.current.id },
-      });
-      pendingComment.current.body = '';
-      setCommentDraft('');
-      open();
-    });
+    run(
+      async () => {
+        const key = JSON.stringify([body, reply?.id]);
+        if (key !== pendingComment.current.key) pendingComment.current = { key, id: randomUUID() };
+        const { data } = await request<{ data: CommentRow }>(path + '/comments', {
+          method: 'POST',
+          body: { body, parent_id: reply?.id, client_id: pendingComment.current.id },
+        });
+        pendingComment.current.key = '';
+        setReply(null);
+        setCommentDraft('');
+        commentLoad.current?.abort();
+        setEntries((old) => [data, ...old.filter((c) => c.id !== data.id)].slice(0, 3));
+        update({ comments: totalComments + 1 });
+        setCommentsOpen(true);
+      },
+      setCommentError,
+      body,
+    );
   const options = (action: string, value?: string) =>
     run(async () => {
       if (action === 'bookmark') {
@@ -252,6 +275,7 @@ function Post({
   useEffect(() => {
     if (!commentsOpen) return;
     const controller = new AbortController();
+    commentLoad.current = controller;
     request<{ data: CommentRow[] }>(path + '/comments', { signal: controller.signal })
       .then((r) => {
         if (!controller.signal.aborted) setEntries(r.data.slice(0, 3));
@@ -261,26 +285,6 @@ function Post({
       });
     return () => controller.abort();
   }, [commentsOpen, path]);
-  const burst = useSharedValue(0);
-  const heartStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(burst.value, [0, 0.16, 0.64, 1], [0, 1, 1, 0]),
-    transform: [
-      { scale: interpolate(burst.value, [0, 0.22, 0.35, 1], [0.4, 1.18, 1, 1.05]) },
-      { translateY: -18 * burst.value },
-      { rotate: burst.value * 14 - 10 + 'deg' },
-    ],
-  }));
-  const pop = useSharedValue(1);
-  const likeStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
-  const like = () => {
-    burst.set(0);
-    if (!liked) burst.set(withTiming(1, { duration: 780, easing: Easing.linear }));
-    onLike();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // Reanimated shared values are intentionally mutable in event handlers.
-    // eslint-disable-next-line react-hooks/immutability
-    pop.value = withSequence(withSpring(1.25, { damping: 8 }), withSpring(1, { damping: 10 }));
-  };
   return (
     <View style={styles.post}>
       <PostOptions
@@ -358,11 +362,13 @@ function Post({
             style={StyleSheet.absoluteFill}
             accessibilityLabel={`Photo shared by ${post.author.name}`}
           />
-          <Animated.View pointerEvents="none" style={[styles.heartBurst, heartStyle]}>
-            <Ionicons name="heart" color="#ff3855" size={90} />
-          </Animated.View>
+          {heart.overlay}
         </Pressable>
       )}
+      <View style={!post.image && styles.textFrame}>
+        <PostCaption post={post} />
+        {!post.image && heart.overlay}
+      </View>
       <View style={styles.postActions}>
         <View style={styles.actionGroup}>
           <Pressable
@@ -371,13 +377,13 @@ function Post({
             accessibilityLabel={liked ? 'Unlike post' : 'Like post'}
             style={styles.actionButton}
           >
-            <Animated.View style={[styles.actionIcon, likeStyle]}>
+            <View style={styles.actionIcon}>
               <Ionicons
                 name={liked ? 'heart' : 'heart-outline'}
                 size={22}
                 color={liked ? '#ff3855' : colors.ink}
               />
-            </Animated.View>
+            </View>
             <Text style={styles.actionCount}>{compact.format(likes)}</Text>
           </Pressable>
           <Pressable
@@ -420,18 +426,35 @@ function Post({
           <Text style={styles.actionCount}>{compact.format(saves)}</Text>
         </Pressable>
       </View>
-      <PostCaption post={post} style={styles.caption} />
       <Pressable onPress={open}>
         <Text style={styles.commentLink}>{`View all ${totalComments} comments`}</Text>
       </Pressable>
       {commentsOpen && (
         <View style={styles.inlineComments}>
-          {commentEntries.slice(-3).map((entry, index) => (
-            <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={[styles.inlineComment, { flex: 1 }]}>
-                <Text style={styles.author}>{entry.author.handle} </Text>
-                {entry.body}
-              </Text>
+          {commentEntries.map((entry) => (
+            <View key={entry.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <ManageComment
+                item={entry}
+                onReply={() => {
+                  setReply(entry);
+                  setCommentDraft('@' + entry.author.handle + ' ');
+                  commentInput.current?.focus();
+                }}
+                onChange={(saved) => {
+                  setEntries((old) =>
+                    saved
+                      ? old.map((c) => (c.id === saved.id ? saved : c))
+                      : old.filter((c) => c.id !== entry.id),
+                  );
+                  if (!saved) {
+                    if (reply?.id === entry.id) {
+                      setReply(null);
+                      setCommentDraft('');
+                    }
+                    update({ comments: Math.max(0, totalComments - 1) });
+                  }
+                }}
+              />
               <CommentHeart
                 id={entry.id}
                 active={entry.liked}
@@ -450,29 +473,42 @@ function Post({
           ))}
         </View>
       )}
+      {reply && (
+        <Pressable
+          onPress={() => {
+            setReply(null);
+            setCommentDraft('');
+          }}
+        >
+          <Text style={{ color: colors.brandDeep, paddingVertical: 10 }}>Cancel reply</Text>
+        </Pressable>
+      )}
+      <SendingPreview body={posting} />
       <View style={styles.commentEntry}>
         <Avatar uri={avatar} size={28} />
-        <TextInput
+        <GrowingTextInput
+          ref={commentInput}
+          minHeight={32}
+          maxHeight={112}
           maxLength={300}
-          value={commentDraft}
-          onChangeText={setCommentDraft}
+          editable={!posting}
+          value={posting ? '' : commentDraft}
+          onChangeText={(value) => {
+            setCommentError('');
+            setCommentDraft(value);
+          }}
           placeholder={en.addComment}
           placeholderTextColor={colors.muted}
           style={styles.commentInput}
-          returnKeyType="send"
           accessibilityLabel="Write a comment"
           onFocus={() => setCommentsOpen(true)}
-          onSubmitEditing={() => {
-            const message = commentDraft.trim();
-            if (message) {
-              onComment(message);
-            }
-          }}
         />
         {commentDraft.trim() ? (
           <Pressable
             accessibilityRole="button"
+            disabled={!!posting}
             accessibilityLabel="Post comment"
+            style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             onPress={() => {
               onComment(commentDraft.trim());
             }}
@@ -490,6 +526,11 @@ function Post({
           </Pressable>
         )}
       </View>
+      {!!commentError && (
+        <Text accessibilityRole="alert" style={{ color: colors.fieldError, paddingHorizontal: 16 }}>
+          {commentError}
+        </Text>
+      )}
       {emojiPickerOpen && (
         <View style={styles.emojiPicker}>
           {['😊', '❤️', '👏', '✨', '🙏', '🌿'].map((emoji) => (
@@ -532,8 +573,10 @@ export default function HomeScreen() {
   const media = useHomeMedia(signed);
   const username = useSocialStore((s) => s.username);
   const ownStory = stories.find((story) => signed && story.author.handle === username);
+  const [refreshing, setRefreshing] = useState(false);
   const refresh = () => {
-    void feed.refresh();
+    setRefreshing(true);
+    void feed.refresh().finally(() => setRefreshing(false));
     media.refresh();
   };
   return (
@@ -546,11 +589,14 @@ export default function HomeScreen() {
           onScroll={onFeedScroll}
           scrollEventThrottle={16}
           automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={feed.loading}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
+              refreshing={refreshing}
               onRefresh={refresh}
               tintColor={colors.brand}
               progressViewOffset={headerHeight}
@@ -596,6 +642,7 @@ export default function HomeScreen() {
               hasStory={!!ownStory}
               seen={ownStory?.viewed ?? false}
             />
+            {media.storyPage.loading && !stories.length && <StoriesSkeleton />}
             {stories
               .filter((story) => story.id !== ownStory?.id)
               .map((story) => (
@@ -609,7 +656,9 @@ export default function HomeScreen() {
               ))}
           </ScrollView>
           {media.storyPage.loading ? (
-            <Text style={styles.emptyText}>Loading stories…</Text>
+            stories.length ? (
+              <Loader />
+            ) : null
           ) : media.storyPage.error || media.storyPage.cursor ? (
             <Pressable onPress={media.storyPage.more}>
               <Text style={styles.emptyLink}>{media.storyPage.error || 'More stories'}</Text>
@@ -638,7 +687,9 @@ export default function HomeScreen() {
               />
             ))}
             {media.reelPage.loading ? (
-              <Text style={styles.emptyText}>Loading reels…</Text>
+              reels.length ? null : (
+                <ReelRailSkeleton />
+              )
             ) : media.reelPage.error ? (
               <Pressable onPress={media.reelPage.more}>
                 <Text style={styles.emptyLink}>{media.reelPage.error}</Text>
@@ -700,7 +751,11 @@ export default function HomeScreen() {
             />
           ))}
           {feed.loading ? (
-            <Text style={styles.emptyText}>Loading posts…</Text>
+            feed.rows.length ? (
+              <Loader />
+            ) : (
+              <PostSkeleton />
+            )
           ) : feed.error || feed.cursor ? (
             <Pressable onPress={feed.more}>
               <Text style={styles.emptyLink}>{feed.error || 'Load more'}</Text>
@@ -918,15 +973,7 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: 'hidden',
     backgroundColor: colors.brandSoft,
   },
-  heartBurst: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#321017',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-  },
+  textFrame: { minHeight: 88, justifyContent: 'center' },
   postActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -937,7 +984,6 @@ const useStyles = createThemedStyles((colors) => ({
   actionButton: { minWidth: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
   actionIcon: { height: 26, justifyContent: 'center' },
   actionCount: { color: colors.ink, fontSize: 11, fontWeight: '600', marginTop: 1 },
-  caption: { color: colors.secondary, fontSize: 11, lineHeight: 16, marginTop: 5 },
   commentLink: { color: colors.muted, fontSize: 10, marginTop: 4 },
   commentEntry: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -948,9 +994,8 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: 'center',
     gap: 8,
   },
-  inlineComments: { gap: 6, marginTop: 5 },
-  inlineComment: { color: colors.secondary, fontSize: 10, lineHeight: 15 },
-  commentInput: { color: colors.ink, fontSize: 10, flex: 1, paddingVertical: 0 },
+  inlineComments: { gap: 12, marginTop: 5 },
+  commentInput: { color: colors.ink, fontSize: 14, lineHeight: 20, flex: 1, paddingVertical: 6 },
   emojiPicker: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 10 },
   emojiOption: { minWidth: 34, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 21 },

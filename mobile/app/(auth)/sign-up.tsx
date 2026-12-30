@@ -1,3 +1,9 @@
+import {
+  FieldMessage,
+  useFieldErrors,
+  profileErrors,
+  passwordError,
+} from '../../src/components/auth/fields';
 import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -17,7 +23,7 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const [error, setError] = useState('');
+  const { errors, validate, server, clear } = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState('');
   const usernameTaken = !!username && taken === username;
@@ -40,16 +46,21 @@ export default function SignUpScreen() {
   }, [username]);
   const submit = async () => {
     if (busy) return;
-    if (name.trim().length < 2) return setError('Enter your name (at least 2 characters).');
-    if (!/^[a-zA-Z0-9._]{3,20}$/.test(username))
-      return setError('Username must be 3–20 letters, numbers, dots, or underscores.');
-    if (usernameTaken) return setError('That username is already taken. Try another one.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('Enter a valid email address.');
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
-      return setError('Use at least 8 characters, including a letter and a number.');
-    if (!accepted) return setError('Please accept the Terms and Privacy Policy to continue.');
+    const emailIssue = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? undefined
+      : 'Enter a valid email address.';
+    const issues = profileErrors(name, username);
+    if (usernameTaken) issues.username = 'This username is already in use.';
+    if (
+      !validate({
+        ...issues,
+        email: emailIssue,
+        password: passwordError(password),
+        accepted: accepted ? undefined : 'Please accept the Terms and Privacy Policy to continue.',
+      })
+    )
+      return;
     setBusy(true);
-    setError('');
     try {
       const { challenge } = await register({
         name: name.trim(),
@@ -60,7 +71,7 @@ export default function SignUpScreen() {
       });
       router.push({ pathname: '/(auth)/verify', params: { challenge } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to create your account.');
+      server(e, ['name', 'email', 'username', 'password', 'accepted']);
     } finally {
       setBusy(false);
     }
@@ -78,29 +89,36 @@ export default function SignUpScreen() {
             onBack={() => (router.canGoBack() ? router.back() : router.replace('/(auth)'))}
           >
             <View style={authStyles.form}>
-              {error ? <Text style={authStyles.error}>{error}</Text> : null}
               <AuthField
                 label="Your name"
                 value={name}
-                onChangeText={setName}
+                error={errors.name}
+                onChangeText={(value) => {
+                  clear('name');
+                  setName(value);
+                }}
                 placeholder="How should we call you?"
               />
               <AuthField
                 label="Username"
-                hint={
-                  usernameTaken
-                    ? 'This username is already in use.'
-                    : 'Use 3 to 20 letters, numbers, dots or underscores.'
-                }
+                hint="Use 3 to 20 letters, numbers, dots or underscores."
                 value={username}
-                onChangeText={(value) => setUsername(value.replace(/^@/, ''))}
+                error={usernameTaken ? 'This username is already in use.' : errors.username}
+                onChangeText={(value) => {
+                  clear('username');
+                  setUsername(value.replace(/^@/, ''));
+                }}
                 placeholder="your.name"
               />
 
               <AuthField
                 label="Email address"
                 value={email}
-                onChangeText={setEmail}
+                error={errors.email}
+                onChangeText={(value) => {
+                  clear('email');
+                  setEmail(value);
+                }}
                 placeholder="you@example.com"
                 keyboardType="email-address"
               />
@@ -108,7 +126,11 @@ export default function SignUpScreen() {
                 label="Password"
                 hint="Use at least 8 characters, including a letter and a number."
                 value={password}
-                onChangeText={setPassword}
+                error={errors.password}
+                onChangeText={(value) => {
+                  clear('password');
+                  setPassword(value);
+                }}
                 placeholder="Create a password"
                 secureTextEntry={!showPassword}
                 right={
@@ -129,7 +151,10 @@ export default function SignUpScreen() {
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: accepted }}
-                onPress={() => setAccepted((value) => !value)}
+                onPress={() => {
+                  clear('accepted');
+                  setAccepted(!accepted);
+                }}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 }}
               >
                 <Feather
@@ -161,8 +186,11 @@ export default function SignUpScreen() {
                   .
                 </Text>
               </Pressable>
+              <FieldMessage message={errors.accepted} />
+              <FieldMessage message={errors.form} />
               <PrimaryButton
-                title={busy ? 'Creating account...' : 'Create account'}
+                busy={busy}
+                title={'Create account'}
                 disabled={busy}
                 onPress={submit}
                 style={{ marginTop: 12 }}

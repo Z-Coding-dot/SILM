@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AuthField, AuthFrame, useAuthStyles } from '../../src/components/auth/AuthFrame';
+import { AuthField, AuthFrame } from '../../src/components/auth/AuthFrame';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { useColors } from '../../src/theme/tokens';
 
 export default function ForgotPasswordScreen() {
   const colors = useColors();
-  const authStyles = useAuthStyles();
+
   const [contact, setContact] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,13 +59,18 @@ export default function ForgotPasswordScreen() {
             <AuthField
               label="Phone or email"
               value={contact}
-              onChangeText={setContact}
+              error={error}
+              onChangeText={(value) => {
+                setError('');
+                setContact(value);
+              }}
               placeholder="Your phone number or email"
               keyboardType="email-address"
             />
-            {error ? <Text style={authStyles.error}>{error}</Text> : null}
+
             <PrimaryButton
-              title={busy ? 'Sending...' : 'Continue'}
+              busy={busy}
+              title={'Continue'}
               disabled={busy}
               onPress={submit}
               style={{ marginTop: 21 }}

@@ -1,9 +1,12 @@
+import { useReducedMotion } from 'react-native-reanimated';
+import { Easing } from 'react-native';
 import { Tabs } from 'expo-router';
-import { useColors } from '../../src/theme/tokens';
+import { motion, useColors } from '../../src/theme/tokens';
 import { LiquidTabBar } from '../../src/components/navigation/LiquidTabBar';
 
 export default function TabLayout() {
   const colors = useColors();
+  const reduced = useReducedMotion();
   return (
     <Tabs
       backBehavior="history"
@@ -12,6 +15,13 @@ export default function TabLayout() {
       }
       screenOptions={{
         headerShown: false,
+        animation: reduced ? 'none' : 'fade',
+        transitionSpec: reduced
+          ? undefined
+          : {
+              animation: 'timing',
+              config: { duration: motion.standard, easing: Easing.inOut(Easing.quad) },
+            },
         tabBarActiveTintColor: colors.brand,
         sceneStyle: { backgroundColor: colors.canvas },
       }}

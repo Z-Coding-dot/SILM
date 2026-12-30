@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Events\NotificationCreated;
 use App\Jobs\ExpoDelivery;
+use App\Models\Media;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -20,6 +22,43 @@ class ActivityTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
         $this->withToken($user->createToken('phone')->plainTextToken);
+    }
+
+    public function test_publication_and_interaction_notifications_are_delivered_once(): void
+    {
+        Queue::fake();
+        Event::fake([NotificationCreated::class]);
+        Storage::fake('s3');
+        [$owner, $reader, $peer] = User::factory()->count(3)->create();
+        foreach ([$owner, $reader, $peer] as $person) {
+            $person->refresh();
+            $person->settings()->create();
+            $person->preferences()->create();
+        }
+        $video = Media::forceCreate(['user_id' => $owner->id, 'purpose' => 'reel', 'object_key' => 'video/test.mp4', 'bytes' => 128, 'mime' => 'video/mp4', 'duration_ms' => 2000, 'status' => 'ready', 'variants' => ['thumbnail' => 'video/test.jpg']]);
+        foreach (['post' => [], 'reel' => ['video_id' => $video->id]] as $type => $fields) {
+            $this->loginAs($owner);
+            $base = '/api/v1/'.$type.'s';
+            $payload = $fields + ['client_id' => Str::uuid(), 'caption' => 'New'];
+            $id = $this->postJson($base, $payload)->assertCreated()->json('data.id');
+            $this->postJson($base, $payload)->assertOk()->assertJsonPath('data.id', $id);
+            $path = $base.'/'.$id;
+            $this->putJson($path.'/like')->assertOk();
+            $this->loginAs($reader);
+            $message = ['client_id' => Str::uuid(), 'body' => 'Great'];
+            for ($i = 0; $i < 2; $i++) {
+                $this->putJson($path.'/like')->assertOk();
+                $parent = $this->postJson($path.'/comments', $message)->assertOk()->json('data.id');
+            }
+            $this->loginAs($peer);
+            $this->postJson($path.'/comments', ['client_id' => Str::uuid(), 'body' => 'Agreed', 'parent_id' => $parent])->assertOk();
+            $this->assertDatabaseHas('notifications', ['user_id' => $reader->id, 'kind' => 'reply', 'target_id' => $id]);
+            $this->loginAs($owner);
+            $items = collect($this->getJson('/api/v1/notifications')->assertOk()->json('data'))->where('target_id', $id);
+            $this->assertEqualsCanonicalizing(['published', 'like', 'comment', 'comment'], $items->pluck('kind')->all());
+            $this->deleteJson($path)->assertNoContent();
+            $this->assertDatabaseMissing('notifications', ['target_type' => $type, 'target_id' => $id]);
+        }
     }
 
     public function test_device_inbox_read_and_invalid_receipt(): void

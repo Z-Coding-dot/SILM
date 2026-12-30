@@ -1,3 +1,6 @@
+import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
+import { Loader } from '../../src/components/ui/Loader';
+import { FieldMessage, useFieldErrors, profileErrors } from '../../src/components/auth/fields';
 import { useEffect, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -27,6 +30,7 @@ export default function EditProfileScreen() {
   const [bio, setBio] = useState('');
   const [username, setUsername] = useState('');
   const [avatar, setAvatarDraft] = useState('');
+  const { errors, validate, clear, server } = useFieldErrors();
   const [error, setError] = useState('');
   const [phase, setPhase] = useState<'loading' | 'guest' | 'failed' | 'ready'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -62,6 +66,7 @@ export default function EditProfileScreen() {
   }, [attempt]);
   const pickAvatar = async () => {
     if (locked.current) return;
+    clear('avatar_id');
     setError('');
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -86,23 +91,16 @@ export default function EditProfileScreen() {
   };
   const save = async () => {
     if (locked.current || phase !== 'ready') return;
-    if (name.trim().length < 2) {
-      setError('Use a name with at least 2 characters.');
-      return;
-    }
-    if (!/^[a-zA-Z0-9._]{3,20}$/.test(username)) {
-      setError('Username must be 3–20 letters, numbers, dots, or underscores.');
-      return;
-    }
-    locked.current = true;
     setError('');
+    if (!validate(profileErrors(name, username))) return;
+    locked.current = true;
     setBusy('Saving...');
     try {
       if (
         username.toLowerCase() !== initialUsername.current &&
         !(await available(username, new AbortController().signal))
       ) {
-        setError('That username is already taken.');
+        validate({ username: 'That username is already taken.' });
         return;
       }
       if (asset.current && !uploaded.current) {
@@ -119,7 +117,7 @@ export default function EditProfileScreen() {
       uploaded.current = null;
       close();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to save changes.');
+      server(e, ['name', 'username', 'bio', 'avatar_id'], 'Unable to save changes.');
     } finally {
       locked.current = false;
       setBusy('');
@@ -148,13 +146,15 @@ export default function EditProfileScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {phase !== 'ready' ? (
             <View>
-              <Text style={styles.label}>
-                {phase === 'loading'
-                  ? 'Loading profile...'
-                  : phase === 'guest'
+              {phase === 'loading' ? (
+                <Loader />
+              ) : (
+                <Text style={styles.label}>
+                  {phase === 'guest'
                     ? 'Sign in to edit your profile.'
                     : 'Unable to load your profile.'}
-              </Text>
+                </Text>
+              )}
               {phase === 'failed' && (
                 <PrimaryButton
                   title="Try again"
@@ -197,16 +197,21 @@ export default function EditProfileScreen() {
                   Change photo
                 </Text>
               </View>
+              <FieldMessage message={error || errors.avatar_id} />
               <View style={styles.field}>
                 <Text style={styles.label}>Display name</Text>
                 <TextInput
                   accessibilityLabel="Display name"
                   editable={!busy}
                   value={name}
-                  onChangeText={setName}
+                  onChangeText={(value) => {
+                    clear('name');
+                    setName(value);
+                  }}
                   style={styles.input}
                   maxLength={40}
                 />
+                <FieldMessage message={errors.name} />
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>Username</Text>
@@ -215,27 +220,36 @@ export default function EditProfileScreen() {
                   editable={!busy}
                   maxLength={20}
                   value={username}
-                  onChangeText={(value) => setUsername(value.replace(/^@/, ''))}
+                  onChangeText={(value) => {
+                    clear('username');
+                    setUsername(value.replace(/^@/, ''));
+                  }}
                   autoCapitalize="none"
                   style={styles.input}
                 />
+                <FieldMessage message={errors.username} />
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>Bio</Text>
-                <TextInput
+                <GrowingTextInput
+                  minHeight={93}
+                  maxHeight={160}
                   accessibilityLabel="Bio"
                   editable={!busy}
                   value={bio}
-                  onChangeText={setBio}
-                  multiline
+                  onChangeText={(value) => {
+                    clear('bio');
+                    setBio(value);
+                  }}
                   maxLength={150}
                   style={[styles.input, styles.bio]}
                   placeholder="A little about you"
                   placeholderTextColor={colors.muted}
                 />
+                <FieldMessage message={errors.bio} />
                 <Text style={styles.counter}>{bio.length}/150</Text>
               </View>
-              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <FieldMessage message={errors.form} />
               <PrimaryButton
                 disabled={!!busy}
                 title={busy || 'Save changes'}
@@ -297,7 +311,6 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.ink,
     fontSize: 11,
   },
-  bio: { height: 93, textAlignVertical: 'top', paddingTop: 12 },
+  bio: { fontSize: 14, lineHeight: 20, paddingTop: 12, paddingBottom: 20 },
   counter: { position: 'absolute', right: 10, bottom: 8, color: colors.muted, fontSize: 8 },
-  error: { color: '#B34F43', fontSize: 10, marginTop: 10 },
 }));

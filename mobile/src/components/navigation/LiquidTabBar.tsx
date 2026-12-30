@@ -1,18 +1,19 @@
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useTheme } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { I18nManager, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useAnimatedStyle,
-  interpolateColor,
+  Easing,
+  useReducedMotion,
+  withDelay,
   useSharedValue,
   withTiming,
-  withSequence,
-  withSpring,
+  cancelAnimation,
 } from 'react-native-reanimated';
 import { tabBarBottom, tabBarHeight } from './metrics';
 import { createThemedStyles } from '../../theme/tokens';
@@ -93,22 +94,6 @@ function TabItem({
 }) {
   const styles = useStyles();
   const active = index === currentIndex;
-  const scale = useSharedValue(1);
-  const selection = useSharedValue(active ? 1 : 0);
-  useEffect(() => {
-    selection.value = withTiming(active ? 1 : 0, { duration: 240 });
-  }, [active, selection]);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const pillStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      selection.value,
-      [0, 1],
-      [
-        dark ? 'rgba(36,54,43,0)' : 'rgba(220,239,227,0)',
-        dark ? 'rgba(36,54,43,0.94)' : 'rgba(220,239,227,0.90)',
-      ],
-    ),
-  }));
   const iconColor = active ? (dark ? '#B5E5CA' : '#075B3C') : dark ? '#A3B0A7' : '#607168';
   const meta = tabMeta[route.name];
   return (
@@ -119,23 +104,11 @@ function TabItem({
       onPress={() => {
         showTabBar();
         Haptics.selectionAsync();
-        // Reanimated shared values are intentionally mutable in event handlers.
-        // eslint-disable-next-line react-hooks/immutability
-        scale.value = withSequence(
-          withSpring(0.9, { damping: 14 }),
-          withSpring(1, { damping: 15 }),
-        );
         navigateToTab(route.key);
       }}
       style={styles.item}
     >
-      <Animated.View
-        style={[
-          styles.iconPill,
-          route.name === 'create' ? styles.createPill : pillStyle,
-          animatedStyle,
-        ]}
-      >
+      <View style={[styles.iconPill, route.name === 'create' && styles.createPill]}>
         {route.name === 'reels' ? (
           <ReelsIcon color={iconColor} />
         ) : (
@@ -145,7 +118,7 @@ function TabItem({
             color={route.name === 'create' ? '#FFFFFF' : iconColor}
           />
         )}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -157,6 +130,42 @@ export function LiquidTabBar({ state, navigateToTab }: Props) {
   const nativeGlass =
     Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const bottom = tabBarBottom(insets.bottom);
+  const tabs = state.routes.filter((route) => route.name !== 'explore');
+  const selected = tabs.findIndex((route) => route.key === state.routes[state.index]?.key);
+  const previous = useRef(selected);
+  const reduced = useReducedMotion();
+  const slotWidth = useSharedValue(0);
+  const startEdge = useSharedValue(Math.max(0, selected));
+  const endEdge = useSharedValue(Math.max(0, selected));
+  const direction = I18nManager.isRTL ? -1 : 1;
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = selected;
+    if (selected < 0) return;
+    if (reduced || from < 0 || from === selected) {
+      startEdge.set(selected);
+      endEdge.set(selected);
+      return;
+    }
+    // Move the leading edge first. The other edge follows and restores the capsule.
+    const leading = selected > from ? endEdge : startEdge;
+    const trailing = selected > from ? startEdge : endEdge;
+    const timing = { duration: 260, easing: Easing.inOut(Easing.quad) };
+    cancelAnimation(trailing);
+    leading.set(withTiming(selected, timing));
+    trailing.set(withDelay(95, withTiming(selected, timing)));
+  }, [selected, startEdge, endEdge, reduced]);
+  const slide = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: direction * (startEdge.get() + endEdge.get()) * 0.5 * slotWidth.get() },
+    ],
+  }));
+  const stretch = useAnimatedStyle(() => {
+    const slot = slotWidth.get();
+    const base = Math.min(58, slot * 0.94);
+    const extension = Math.min(base * 0.95, Math.abs(endEdge.get() - startEdge.get()) * slot);
+    return { width: base + extension };
+  });
   useEffect(() => {
     showTabBar();
   }, [state.index]);
@@ -206,19 +215,32 @@ export function LiquidTabBar({ state, navigateToTab }: Props) {
           ]}
         />
         <View style={styles.tabRow}>
-          {state.routes.map(
-            (route, index) =>
-              route.name !== 'explore' && (
-                <TabItem
-                  key={route.key}
-                  route={route}
-                  index={index}
-                  currentIndex={state.index}
-                  navigateToTab={navigateToTab}
-                  dark={dark}
-                />
-              ),
+          {selected >= 0 && (
+            <Animated.View
+              pointerEvents="none"
+              onLayout={(event) => slotWidth.set(event.nativeEvent.layout.width)}
+              style={[styles.slot, { width: `${100 / tabs.length}%` }, slide]}
+            >
+              <Animated.View
+                testID="active-tab-background"
+                style={[
+                  styles.highlight,
+                  { backgroundColor: dark ? 'rgba(36,54,43,0.94)' : 'rgba(220,239,227,0.90)' },
+                  stretch,
+                ]}
+              />
+            </Animated.View>
           )}
+          {tabs.map((route, index) => (
+            <TabItem
+              key={route.key}
+              route={route}
+              index={index}
+              currentIndex={selected}
+              navigateToTab={navigateToTab}
+              dark={dark}
+            />
+          ))}
         </View>
       </View>
     </Animated.View>
@@ -254,9 +276,18 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 4,
+    marginHorizontal: 4,
+  },
+  slot: {
+    position: 'absolute',
+    start: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', height: '100%' },
+  highlight: { height: 44, borderRadius: 22, flexShrink: 0 },
   iconPill: {
     width: 58,
     maxWidth: '94%',

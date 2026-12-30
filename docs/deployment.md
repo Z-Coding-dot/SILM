@@ -2,7 +2,7 @@
 
 ## Phone development on this Windows PC
 
-Use the dedicated silm database on PostgreSQL port 5432. Automated tests use silm_test on 55439 with DB_SCHEMA=qa in .env.testing. Its public schema contains the original registrations from the retired preview. Preserve that schema. Never run migrate:fresh against this database. In pgAdmin refresh Databases, then open silm → Schemas → public → Tables. The initial migration installed 53 tables. A fresh database has no users.
+Use the dedicated silm database on PostgreSQL port 5432. Automated tests use silm_test on 55439 with DB_SCHEMA=qa_20261229 in this machine’s ignored .env.testing. Its public schema contains the original registrations from the retired preview. Preserve that schema. Never run migrate:fresh against this database. In pgAdmin refresh Databases, then open silm → Schemas → public → Tables. The initial migration installed 53 tables. A fresh database has no users.
 
 From the repository root run each command in its own PowerShell terminal on a trusted private network. Stop any previous instances on those ports before restarting.
 
@@ -16,7 +16,7 @@ PowerShell script execution is restricted on this PC. From the repository root u
     $env:DB_PORT="5432"
     $env:DB_SCHEMA="public"
     $env:APP_URL="http://192.168.100.46:8001"
-    php -d upload_max_filesize=150M -d post_max_size=160M -S 192.168.100.46:8001 -t public public/index.php
+    php -d upload_max_filesize=512M -d post_max_size=520M -d max_input_time=1800 -S 192.168.100.46:8001 -t public public/index.php
 
     # Terminal 2
     cd mobile
@@ -31,7 +31,10 @@ PowerShell script execution is restricted on this PC. From the repository root u
     $env:Path="$env:TEMP\silm-php84;$env:TEMP\silm-ffmpeg\ffmpeg-9.1-essentials_build\bin;$env:Path"
     $env:APP_ENV="local"
     $env:DB_QUEUE_RETRY_AFTER="720"
-    php artisan queue:work database --queue=video,default --timeout=600 --tries=2
+    php artisan queue:work database --queue=default --sleep=0.25 --tries=2
+
+    # Separate video worker terminal with the same environment as Terminal 4
+    php artisan queue:work database --queue=video --sleep=1 --timeout=600 --tries=2
 
     # Terminal 5 for private realtime channels
     cd backend
@@ -73,14 +76,14 @@ Before deployment complete the inventory, test restore and rollback, configure s
 
 ## Worker and test requirements
 
-Install FFmpeg with ffprobe, libx264, WebP and AAC support. Set FFMPEG_BIN and FFPROBE_BIN if outside PATH. Set upload_max_filesize to 150M and post_max_size above that. Run the video worker under an isolated low-privilege account with CPU, memory and disk quotas. Set REDIS_QUEUE_RETRY_AFTER above the worker timeout and supervise separate workers.
+Install FFmpeg with ffprobe, libx264, WebP and AAC support. Set FFMPEG_BIN and FFPROBE_BIN if outside PATH. Set upload_max_filesize to 512M and post_max_size to 520M. Allow the same request size at the proxy and enough time for slow uploads. Run the video worker under an isolated low-privilege account with CPU, memory and disk quotas. Set REDIS_QUEUE_RETRY_AFTER above the worker timeout and supervise separate workers.
 
     php artisan queue:work redis --queue=video --timeout=600 --tries=2
     php artisan queue:work redis --queue=default
 
 Configure EXPO_ACCESS_TOKEN on the server for push security. Expo delivery receipts need a delayed queue. Never use the synchronous queue for real push or video processing. Set Reverb allowed origins to the actual client hosts.
 
-The test suite includes an FFmpeg boundary check and a loopback Reverb test using Node and ws from mobile/node_modules. Install the mobile packages first. On this machine the temporary FFmpeg directory is %TEMP%\silm-ffmpeg\ffmpeg-9.1-essentials_build\bin. The browser entry test uses installed Chrome and playwright-core. Start Expo on localhost:18117 with EXPO_PUBLIC_API_URL=http://127.0.0.1:18118/api/v1 and Laravel on 127.0.0.1:18118 with APP_ENV=testing, CACHE_STORE=array, SESSION_DRIVER=array and CORS_ALLOWED_ORIGINS=http://localhost:18117. Run php tests/entry-browser.php from backend. Keep test servers loopback-only.
+The test suite includes an FFmpeg boundary check and a loopback Reverb test using Node and ws from mobile/node_modules. Install the mobile packages first. On this machine the temporary FFmpeg directory is %TEMP%\silm-ffmpeg\ffmpeg-9.1-essentials_build\bin. The browser entry test uses installed Chrome and playwright-core. Start Expo on localhost:18117 with EXPO_PUBLIC_API_URL=http://127.0.0.1:18118/api/v1 and Laravel on 127.0.0.1:18118 with APP_ENV=testing, CACHE_STORE=file, SESSION_DRIVER=array and CORS_ALLOWED_ORIGINS=http://localhost:18117. Run php tests/entry-browser.php from backend. Keep test servers loopback-only.
 
 For browser tests serve Laravel from backend using `php -S 127.0.0.1:18118 -t public tests/browser-server.php` with the testing environment above, BROADCAST_CONNECTION=null and QUEUE_CONNECTION=sync for disposable fixtures only. The router requires silm_test and maps media to a private testing directory. Run `php tests/entry-browser.php` separately with --login, --verify, --verify --signup, --privacy, --settings, --profile, --saved, --options , --home, --stories, --create and --reels. Verification tests use local SMTP on 127.0.0.1 port 18119. Configure EXPO_PUBLIC_EAS_PROJECT_ID for native notification registration.
 
@@ -100,5 +103,20 @@ Run these from backend using the dedicated QA schema with PHP 8.4, FFmpeg and No
     php artisan test
     node ../docs/routes.cjs
 
-For browser testing use tests/browser-server.php as the PHP router on port 18118. Configure unique QA Reverb credentials on loopback port 18121 and allow localhost origins. Set SILM_BROWSER_REVERB=true in the isolated testing environment and run php artisan reverb:start --env=testing --host=127.0.0.1 --port=18121. With Metro on 18117 use php tests/entry-browser.php followed by one of --login, --verify, --settings, --privacy, --profile, --saved, --options, --home, --create, --stories, --reels, --activity, --people or --messages. Run sequentially. The fixtures depend on an otherwise empty QA schema.
+For browser testing start the loopback API from backend in a separate PowerShell session with the QA environment configured.
 
+    $env:APP_ENV='testing'
+    $env:APP_URL='http://127.0.0.1:18118'
+    $env:CACHE_STORE='file'
+    $env:SESSION_DRIVER='array'
+    $env:QUEUE_CONNECTION='sync'
+    $env:CORS_ALLOWED_ORIGINS='http://localhost:18117'
+    php -d upload_max_filesize=150M -d post_max_size=160M -S 127.0.0.1:18118 -t public tests/browser-server.php
+
+The message presence check needs the file cache so the two test accounts can see each other. With Metro on port 18117, run `node tests/revisit.cjs` from mobile for the simulated navigation and draft checks.
+
+Configure unique QA Reverb credentials on loopback port 18121 and allow localhost origins. Set SILM_BROWSER_REVERB=true in the isolated testing environment and run php artisan reverb:start --env=testing --host=127.0.0.1 --port=18121. With Metro on 18117 use php tests/entry-browser.php followed by one of --login, --verify, --settings, --privacy, --profile, --saved, --options, --home, --create, --stories, --reels, --activity, --people or --messages. Run sequentially. The fixtures depend on an otherwise empty QA schema. Use --providers for browser-only provider simulations. For --verify and --verify --signup configure the isolated API process with MAIL_MAILER=smtp, MAIL_HOST=127.0.0.1, MAIL_PORT=18119 and no real mail credentials. The verification test provides its own local mailbox. Also run --detail, --pages, --retry and --clips. Run without a flag for startup and with --verify --signup for registration.
+
+After an interrupted fixture run, preserve the prior schema. Use a fresh test schema named qa or qa_YYYYMMDD in silm_test. Set DB_SCHEMA in the ignored backend/.env.testing, run php artisan migrate --env=testing, then restart any long-lived QA processes. Both the browser server and the fixture runner reject other schema names. The runner additionally checks the resolved PostgreSQL schema. The development database stays on port 5432. Never copy QA credentials into the mobile app.
+
+From the repository root run node docs/audit.cjs --current to regenerate the current handler appendix. It uses reviewed source indices. Recheck the classification and test evidence when the handler signature changes. The original Phase 1 appendix is preserved.

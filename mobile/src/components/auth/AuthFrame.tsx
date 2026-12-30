@@ -1,3 +1,4 @@
+import { FieldMessage } from './fields';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -65,6 +66,7 @@ export function AuthField({
   secureTextEntry,
   keyboardType = 'default',
   hint,
+  error,
   right,
 }: {
   label: string;
@@ -73,6 +75,7 @@ export function AuthField({
   placeholder: string;
   secureTextEntry?: boolean;
   keyboardType?: 'default' | 'email-address' | 'phone-pad';
+  error?: string;
   hint?: string;
   right?: React.ReactNode;
 }) {
@@ -80,7 +83,7 @@ export function AuthField({
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.label}>{label}</Text>
-      <View style={styles.field}>
+      <View style={[styles.field, !!error && styles.invalid]}>
         <TextInput
           underlineColorAndroid="transparent"
           value={value}
@@ -95,7 +98,7 @@ export function AuthField({
         />
         {right}
       </View>
-      {hint && <Text style={styles.hint}>{hint}</Text>}
+      {error ? <FieldMessage message={error} /> : hint && <Text style={styles.hint}>{hint}</Text>}
     </View>
   );
 }
@@ -132,6 +135,7 @@ const useStyles = createThemedStyles((colors) => ({
   subtitle: { color: colors.secondary, fontSize: 12, lineHeight: 18, marginTop: 6, maxWidth: 310 },
   fieldWrap: { gap: 7 },
   label: { color: colors.ink, fontSize: 10, fontWeight: '600' },
+  invalid: { borderWidth: 1, borderColor: colors.fieldError },
   field: {
     minHeight: 50,
     borderRadius: radius.md,

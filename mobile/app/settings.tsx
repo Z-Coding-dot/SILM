@@ -1,3 +1,4 @@
+import { Loader } from '../src/components/ui/Loader';
 import { useIdentity } from '../src/services/api/identity';
 import { request } from '../src/services/api/client';
 import { tokenStore } from '../src/services/api/token';
@@ -139,9 +140,13 @@ export default function SettingsScreen() {
           {!!identity.notice && <Text style={styles.rowSub}>{identity.notice}</Text>}
         </View>
         <Text style={styles.section}>PREFERENCES</Text>
-        <Text accessibilityLiveRegion="polite" style={styles.rowSub}>
-          {account.status}
-        </Text>
+        {account.loading ? (
+          <Loader />
+        ) : (
+          <Text accessibilityLiveRegion="polite" style={styles.rowSub}>
+            {account.status}
+          </Text>
+        )}
         {!!account.error && (
           <Pressable accessibilityRole="button" onPress={account.retry}>
             <Text style={styles.section}>Try again</Text>
@@ -307,7 +312,10 @@ export default function SettingsScreen() {
                   borderRadius: 12,
                 }}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(value) => {
+                  setLogoutError('');
+                  setPassword(value);
+                }}
               />
             )}
 

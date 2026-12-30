@@ -1,3 +1,4 @@
+import { readScreen, saveScreen, screenRevision } from './screenCache';
 import { registerForPush, PushUnavailable } from './devices';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -17,9 +18,11 @@ function commit(values: Preferences) {
 }
 
 export function usePreferences() {
-  const [values, setValues] = useState<Preferences>();
+  const [values, setValues] = useState<Preferences | undefined>(() =>
+    readScreen<Preferences>(path),
+  );
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('Loading preferences...');
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const version = useRef(0);
@@ -28,17 +31,28 @@ export function usePreferences() {
     useCallback(() => {
       const current = ++version.current;
       const controller = new AbortController();
-      setBusy(true);
       setError('');
-      setValues(undefined);
-      setStatus(attempt ? 'Refreshing preferences...' : 'Loading preferences...');
+      const cached = readScreen<Preferences>(path);
+      if (cached && !attempt) {
+        setValues(cached);
+        setBusy(false);
+        setStatus('Changes are saved to your account.');
+        return () => {
+          version.current++;
+        };
+      }
+      const started = screenRevision();
+      setBusy(true);
+      setStatus(attempt ? 'Retrying' : '');
       async function load() {
         if (!(await tokenStore.read())) {
+          if (version.current === current) setValues(undefined);
           if (version.current === current) setStatus('Sign in to change your account preferences.');
           return;
         }
         const { data } = await request<Result>(path, { signal: controller.signal });
         if (version.current !== current) return;
+        saveScreen(path, data, started);
         commit(data);
         setValues(data);
         setStatus('Changes are saved to your account.');
@@ -76,6 +90,7 @@ export function usePreferences() {
       if (version.current !== current) return;
       const { data } = await request<Result>(path, { method: 'PATCH', body: { [key]: value } });
       if (version.current !== current) return;
+      saveScreen(path, data, screenRevision());
       commit(data);
       setValues(data);
       setStatus('Saved to your account.');
@@ -96,6 +111,7 @@ export function usePreferences() {
   }
   return {
     values,
+    loading: busy && !values,
     status,
     error,
     enabled: !!values && !busy && !error,

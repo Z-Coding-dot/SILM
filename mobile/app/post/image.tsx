@@ -1,89 +1,44 @@
-import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { Loader } from '../../src/components/ui/Loader';
+import { SwipePhoto } from '../../src/components/ui/SwipePhoto';
+import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useEffect, useState } from 'react';
 import { request } from '../../src/services/api/client';
 import type { PostRow } from '../../src/services/api/posts.api';
-import { Dimensions, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-
-const { width, height } = Dimensions.get('window');
-function ZoomImage({ uri }: { uri: string }) {
-  const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
-  const panStartX = useSharedValue(0);
-  const panStartY = useSharedValue(0);
-  const pinch = Gesture.Pinch()
-    .onUpdate((event) => {
-      scale.value = Math.max(1, Math.min(4, savedScale.value * event.scale));
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-    });
-  const pan = Gesture.Pan()
-    .minPointers(1)
-    .onStart(() => {
-      panStartX.value = x.value;
-      panStartY.value = y.value;
-    })
-    .onUpdate((event) => {
-      if (scale.value > 1) {
-        x.value = panStartX.value + event.translationX;
-        y.value = panStartY.value + event.translationY;
-      }
-    });
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd(() => {
-      if (scale.value > 1) {
-        scale.value = withSpring(1);
-        savedScale.value = 1;
-        x.value = withSpring(0);
-        y.value = withSpring(0);
-      } else {
-        scale.value = withSpring(2);
-        savedScale.value = 2;
-      }
-    });
-  const gesture = Gesture.Simultaneous(pinch, pan, doubleTap);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
-  }));
-  return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View style={[styles.imageWrap, animatedStyle]}>
-        <Image source={{ uri }} contentFit="contain" transition={120} style={styles.image} />
-      </Animated.View>
-    </GestureDetector>
-  );
-}
-
+import { useWindowDimensions, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 export default function PostImageViewer() {
+  const { width, height } = useWindowDimensions();
+  const [zoomed, setZoomed] = useState(false);
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const params = useLocalSearchParams<{
     postId?: string;
     uri?: string;
     images?: string;
     index?: string;
   }>();
+  const postId = params.postId;
+  const path = postId ? '/posts/' + encodeURIComponent(postId) : '';
   const [result, setResult] = useState<{ postId: string; retry: number; images: string[] } | null>(
-    null,
+    () => {
+      const cached = readScreen<PostRow>(path);
+      return cached && postId ? { postId, retry: 0, images: cached.images } : null;
+    },
   );
   const [retry, setRetry] = useState(0);
-  const postId = params.postId;
+
   const remote =
     result && result.postId === postId && result.retry === retry ? result.images : null;
   const failed = remote?.length === 0;
   useEffect(() => {
-    if (!postId) return;
+    if (!postId || remote?.length || failed) return;
+    const started = screenRevision();
     const controller = new AbortController();
-    request<{ data: PostRow }>('/posts/' + encodeURIComponent(postId), {
+    request<{ data: PostRow }>(path, {
       signal: controller.signal,
     })
       .then(({ data }) => {
         if (!controller.signal.aborted) {
+          saveScreen(path, data, started);
           setResult({ postId, retry, images: data.images });
         }
       })
@@ -91,7 +46,7 @@ export default function PostImageViewer() {
         if (!controller.signal.aborted) setResult({ postId, retry, images: [] });
       });
     return () => controller.abort();
-  }, [postId, retry]);
+  }, [postId, retry, path, remote, failed]);
   const images = useMemo(() => {
     if (postId) return remote ?? [];
     try {
@@ -105,58 +60,48 @@ export default function PostImageViewer() {
   return (
     <View style={styles.safe}>
       {!images.length ? (
-        <Pressable disabled={!failed} onPress={() => setRetry((x) => x + 1)}>
-          <Text style={{ color: 'white', textAlign: 'center' }}>
-            {failed ? 'Unable to load photos. Try again.' : 'Loading photos…'}
-          </Text>
-        </Pressable>
+        <SwipePhoto onClose={close}>
+          <Pressable disabled={!failed} onPress={() => setRetry((x) => x + 1)}>
+            {failed ? (
+              <Text style={{ color: 'white', textAlign: 'center' }}>
+                Unable to load photos. Try again.
+              </Text>
+            ) : (
+              <Loader light />
+            )}
+          </Pressable>
+        </SwipePhoto>
       ) : (
         <FlatList
           data={images}
+          scrollEnabled={!zoomed}
           horizontal
           pagingEnabled
           initialScrollIndex={initialIndex}
           getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
           keyExtractor={(item, index) => `${index}-${item}`}
           renderItem={({ item }) => (
-            <View style={styles.page}>
-              <ZoomImage uri={item} />
+            <View style={{ width, height }}>
+              <SwipePhoto uri={item} onZoom={setZoomed} onClose={close} />
             </View>
           )}
         />
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Close image viewer"
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-        style={styles.close}
-      >
-        <Feather name="x" size={23} color="#FFFFFF" />
-      </Pressable>
-      {!images.length ? null : images.length > 1 ? (
-        <Text style={styles.hint}>Pinch to zoom · Double tap to zoom · Swipe to browse</Text>
-      ) : (
-        <Text style={styles.hint}>Pinch or double tap to zoom</Text>
+
+      {!!images.length && (
+        <Text pointerEvents="none" style={styles.hint}>
+          {zoomed
+            ? 'Double tap to reset'
+            : images.length > 1
+              ? 'Swipe to browse · Swipe up or down to close'
+              : 'Double tap to zoom · Swipe up or down to close'}
+        </Text>
       )}
     </View>
   );
 }
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#080B09', justifyContent: 'center' },
-  page: { width, height, alignItems: 'center', justifyContent: 'center' },
-  imageWrap: { width, height: height * 0.84 },
-  image: { width: '100%', height: '100%' },
-  close: {
-    position: 'absolute',
-    top: 54,
-    right: 20,
-    width: 42,
-    height: 42,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   hint: {
     position: 'absolute',
     bottom: 36,
