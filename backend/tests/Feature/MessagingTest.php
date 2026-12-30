@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Events\ThreadEvent;
+use App\Models\Media;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -21,6 +22,41 @@ class MessagingTest extends TestCase
         $this->withToken($user->createToken('phone')->plainTextToken);
     }
 
+    public function test_foreground_presence_is_private_session_scoped_and_expires(): void
+    {
+        [$a,$b,$outsider] = User::factory()->count(3)->create()->map(fn ($u) => $u->refresh());
+        foreach ([$a, $b, $outsider] as $person) {
+            $person->settings()->create();
+        }
+        $path = '/api/v1/me/presence';
+        $this->loginAs($a);
+        $this->postJson('/api/v1/conversations', ['peer_id' => $b->public_id])->assertOk();
+        $first = $a->createToken('first')->plainTextToken;
+        $second = $a->createToken('second')->plainTextToken;
+        $change = function ($token, $active) use ($path) {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($token)->putJson($path, ['active' => $active])->assertOk();
+        };
+        $lookup = function ($viewer, $online) use ($path, $a) {
+            $this->loginAs($viewer);
+            $this->putJson($path, ['active' => true, 'peers' => [$a->public_id]])->assertOk()->assertJsonPath('data', $online ? [$a->public_id] : []);
+        };
+        $change($first, true);
+        $lookup($b, true);
+        $lookup($outsider, false);
+        $change($second, true);
+        $change($first, false);
+        $lookup($b, true);
+        $change($second, false);
+        $lookup($b, false);
+        $change($first, true);
+        $a->settings()->update(['show_activity' => false]);
+        $lookup($b, false);
+        $a->settings()->update(['show_activity' => true]);
+        $this->travel(36)->seconds();
+        $lookup($b, false);
+    }
+
     public function test_private_delivery_history_receipts_and_blocking(): void
     {
         Event::fake([ThreadEvent::class]);
@@ -37,7 +73,11 @@ class MessagingTest extends TestCase
         $body = ['body' => 'hello', 'client_id' => Str::uuid()];
         $message = $this->postJson($path.'/messages', $body)->assertCreated()->json('data.id');
         $this->postJson($path.'/messages', $body)->assertOk()->assertJsonPath('data.id', $message);
-        $file = $this->postJson('/api/v1/media', ['purpose' => 'chat', 'file' => UploadedFile::fake()->image('pic.png')])->assertCreated()->json('data.id');
+        $original = UploadedFile::fake()->image('pic.png', 2300, 350);
+        $file = $this->postJson('/api/v1/media', ['purpose' => 'chat', 'file' => $original])->assertCreated()->json('data.id');
+        $media = Media::findOrFail($file);
+        $this->assertSame('image/png', $media->mime);
+        $this->assertSame($original->getContent(), Storage::disk('s3')->get($media->object_key));
         $photo = $this->postJson($path.'/messages', ['attachment_id' => $file, 'client_id' => Str::uuid()])->assertCreated()->assertJsonCount(1, 'data.attachments')->json('data.id');
         $this->postJson($path.'/typing', ['typing' => true])->assertNoContent();
         $this->loginAs($c);

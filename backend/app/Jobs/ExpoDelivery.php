@@ -24,7 +24,7 @@ class ExpoDelivery implements ShouldQueue
             ->where(fn ($q) => $q->whereNull('token.expires_at')->orWhere('token.expires_at', '>', now()))
             ->join('notification_preferences as p', 'p.user_id', '=', 'n.user_id')
             ->where('d.id', $this->device)->where('n.id', $this->notification)->where('p.push_notifications', true)
-            ->first(['d.expo_token', 'n.read_at']);
+            ->first(['d.expo_token', 'n.read_at', 'n.kind', 'n.target_type']);
         if (! $row) {
             return;
         }
@@ -46,7 +46,21 @@ class ExpoDelivery implements ShouldQueue
             if ($row->read_at) {
                 return;
             }
-            $receipt = $http->post($url.'send', [['to' => $row->expo_token, 'title' => 'SILM', 'body' => 'You have new activity.', 'data' => ['notification_id' => $this->notification]]])->throw()->json('data.0');
+            $body = match ($row->kind) {
+                'message' => 'You have a new message.',
+                'story_reply' => 'Someone replied to your story.',
+                'published' => "Your {$row->target_type} is live.",
+                'like' => "Someone liked your {$row->target_type}.",
+                'comment' => "Someone commented on your {$row->target_type}.",
+                'reply' => 'Someone replied to your comment.',
+                default => 'You have new activity.',
+            };
+            $payload = ['to' => $row->expo_token, 'title' => 'SILM', 'body' => $body, 'data' => ['notification_id' => $this->notification]];
+            if (in_array($row->kind, ['message', 'story_reply'], true)) {
+                $payload['sound'] = 'default';
+                $payload['channelId'] = 'messages';
+            }
+            $receipt = $http->post($url.'send', [$payload])->throw()->json('data.0');
             if (isset($receipt['id'])) {
                 self::dispatch($this->notification, $this->device, $receipt['id'], $hash)->delay(now()->addMinutes(15));
 

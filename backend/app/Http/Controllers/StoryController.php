@@ -46,7 +46,7 @@ class StoryController extends Controller
 
     public function store(Request $request)
     {
-        $input = $request->validate(['client_id' => 'required|uuid', 'media_id' => 'required|uuid', 'caption' => 'nullable|string|max:160', 'place' => 'nullable|string|max:255', 'audience' => 'sometimes|in:Everyone,Followers']);
+        $input = $request->validate(['client_id' => 'required|uuid', 'media_id' => 'required_without:caption|nullable|uuid', 'caption' => 'required_without:media_id|nullable|string|max:160', 'place' => 'nullable|string|max:255', 'audience' => 'sometimes|in:Everyone,Followers']);
         $story = DB::transaction(function () use ($request, $input) {
             $owner = User::lockForUpdate()->findOrFail($request->user()->id);
             $key = ['user_id' => $owner->id, 'client_id' => $input['client_id']];
@@ -54,10 +54,15 @@ class StoryController extends Controller
             if ($existing) {
                 return $existing;
             }
-            $image = Media::where(['user_id' => $owner->id, 'status' => 'ready'])->whereIn('purpose', ['story', 'story_video'])->lockForUpdate()->find($input['media_id']);
-            abort_unless($image, 422, 'Select your own ready story image.');
+            $image = null;
+            if (isset($input['media_id'])) {
+                $image = Media::where(['user_id' => $owner->id, 'status' => 'ready'])->whereIn('purpose', ['story', 'story_video'])->lockForUpdate()->find($input['media_id']);
+                abort_unless($image, 422, 'Select your own ready story photo or video.');
+            }
             $story = Story::forceCreate($key + ['caption' => $input['caption'] ?? '', 'place' => $input['place'] ?? null, 'audience' => $input['audience'] ?? 'Everyone']);
-            $story->media()->attach($image, ['role' => $image->purpose === 'story' ? 'image' : 'video']);
+            if ($image) {
+                $story->media()->attach($image, ['role' => $image->purpose === 'story' ? 'image' : 'video']);
+            }
 
             return $story;
         });

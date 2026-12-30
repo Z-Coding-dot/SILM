@@ -1,4 +1,12 @@
-import { useRef, useState } from 'react';
+import { CopyableText } from '../../src/components/ui/CopyableText';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SwipePhoto } from '../../src/components/ui/SwipePhoto';
+import { chatTime, dayLabel } from '../../src/localization/time';
+import { captionDirection } from '../../src/localization/captionDirection';
+import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
+import { Loader } from '../../src/components/ui/Loader';
+import { ChatSkeleton } from '../../src/components/ui/Skeleton';
+import { Fragment, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -12,7 +20,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -88,16 +95,24 @@ export default function ChatScreen() {
   const messages = [...history.rows].reverse();
   if (!person)
     return (
-      <SafeAreaView style={styles.safe}>
-        <Text
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}
-          style={styles.name}
-        >
-          Back to messages
-        </Text>
-        <Text style={styles.hello} onPress={chat.retry}>
-          {chat.error ? chat.error + ' Retry' : 'Loading conversation…'}
-        </Text>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to messages"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}
+            style={styles.back}
+          >
+            <Feather name="arrow-left" size={19} color={colors.ink} />
+          </Pressable>
+        </View>
+        {chat.error ? (
+          <Text style={[styles.hello, { padding: 20 }]} onPress={chat.retry}>
+            {chat.error + ' Retry'}
+          </Text>
+        ) : (
+          <ChatSkeleton />
+        )}
       </SafeAreaView>
     );
   const send = async () => {
@@ -131,6 +146,7 @@ export default function ChatScreen() {
       >
         <View style={styles.header}>
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Back to messages"
             onPress={() => router.back()}
             style={styles.back}
@@ -146,16 +162,10 @@ export default function ChatScreen() {
             <Avatar uri={person.avatar ?? ''} size={40} />
             <View style={styles.person}>
               <Text style={styles.name}>{person.name}</Text>
-              <Text style={styles.status}>
-                {chat.typing
-                  ? 'Typing…'
-                  : chat.online
-                    ? 'Online in chat'
-                    : chat.state === 'live'
-                      ? 'Connected'
-                      : chat.state === 'connecting'
-                        ? 'Connecting…'
-                        : 'Offline'}
+              <Text
+                style={[styles.status, !chat.online && !chat.typing && { color: colors.secondary }]}
+              >
+                {chat.typing ? 'Typing…' : chat.online ? 'Online' : 'Offline'}
               </Text>
             </View>
           </Pressable>
@@ -172,20 +182,19 @@ export default function ChatScreen() {
           ref={list}
           style={{ flex: 1 }}
           onLayout={showLatest}
-          onContentSizeChange={messages.length <= 40 ? showLatest : undefined}
+          onContentSizeChange={messages.length <= 40 || chat.busy ? showLatest : undefined}
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
-          <View style={styles.day}>
-            <View style={styles.dayLine} />
-            <Text style={styles.dayLabel}>{messages.length ? 'MESSAGES' : 'CHAT'}</Text>
-            <View style={styles.dayLine} />
-          </View>
           {history.error ? (
             <Text onPress={history.refresh} style={styles.hello}>
               {history.error} Retry
             </Text>
           ) : history.loading ? (
-            <Text style={styles.hello}>Loading messages…</Text>
+            messages.length ? (
+              <Loader />
+            ) : (
+              <ChatSkeleton />
+            )
           ) : history.cursor ? (
             <Text onPress={history.more} style={styles.hello}>
               Earlier messages
@@ -195,36 +204,80 @@ export default function ChatScreen() {
               <Text style={styles.hello}>A good conversation starts anywhere.</Text>
             )
           )}
-          {messages.map((message) => (
-            <View key={message.id} style={[styles.bubbleWrap, message.mine && styles.mineWrap]}>
-              <View style={[styles.bubble, message.mine ? styles.mineBubble : styles.theirBubble]}>
-                {message.reel_id && <ReelAttachment id={message.reel_id} />}
-                {message.post_id && (
-                  <Text
-                    style={styles.bubbleText}
-                    onPress={() =>
-                      router.push({ pathname: '/post/[id]', params: { id: message.post_id! } })
-                    }
-                  >
-                    View post
-                  </Text>
+          {messages.map((message, index) => (
+            <Fragment key={message.id}>
+              {(!index ||
+                dayLabel(messages[index - 1].created_at) !== dayLabel(message.created_at)) && (
+                <View style={styles.day}>
+                  <View style={styles.dayLine} />
+                  <Text style={styles.dayLabel}>{dayLabel(message.created_at)}</Text>
+                  <View style={styles.dayLine} />
+                </View>
+              )}
+              <View style={[styles.bubbleWrap, message.mine && styles.mineWrap]}>
+                <View
+                  style={
+                    message.attachments.length
+                      ? styles.photoGroup
+                      : [styles.bubble, message.mine ? styles.mineBubble : styles.theirBubble]
+                  }
+                >
+                  {message.reel_id && <ReelAttachment id={message.reel_id} />}
+                  {message.post_id && (
+                    <Text
+                      style={styles.bubbleText}
+                      onPress={() =>
+                        router.push({ pathname: '/post/[id]', params: { id: message.post_id! } })
+                      }
+                    >
+                      View post
+                    </Text>
+                  )}
+                  {message.story_id && <Text style={styles.bubbleText}>Story reply</Text>}
+                  {message.attachments.map((a) => (
+                    <ChatPhoto key={a.url} uri={a.url} onOpen={() => setOpenPhoto(a.url)} />
+                  ))}
+                  {message.body && (
+                    <CopyableText
+                      fullText={message.body}
+                      style={[
+                        styles.bubbleText,
+                        captionDirection(message.body),
+                        message.mine && !message.attachments.length && { color: '#FFF' },
+                      ]}
+                    >
+                      {message.body}
+                    </CopyableText>
+                  )}
+                </View>
+                <Text style={styles.time}>
+                  {chatTime(message.created_at)}
+                  {message.mine && message.read_at ? ' · Read' : ''}
+                </Text>
+              </View>
+            </Fragment>
+          ))}
+          {chat.busy && (
+            <View style={[styles.bubbleWrap, styles.mineWrap]} accessibilityLabel="Sending message">
+              <View style={chat.photo ? styles.photoGroup : [styles.bubble, styles.mineBubble]}>
+                {chat.photo && (
+                  <ChatPhoto uri={chat.photo.uri} onOpen={() => setOpenPhoto(chat.photo!.uri)} />
                 )}
-                {message.story_id && <Text style={styles.bubbleText}>Story reply</Text>}
-                {message.attachments.map((a) => (
-                  <ChatPhoto key={a.url} uri={a.url} onOpen={() => setOpenPhoto(a.url)} />
-                ))}
-                {message.body && (
-                  <Text style={[styles.bubbleText, message.mine && { color: '#FFF' }]}>
-                    {message.body}
+                {!!chat.sending && (
+                  <Text
+                    style={[
+                      styles.bubbleText,
+                      captionDirection(chat.sending),
+                      !chat.photo && { color: '#fff' },
+                    ]}
+                  >
+                    {chat.sending}
                   </Text>
                 )}
               </View>
-              <Text style={styles.time}>
-                {new Date(message.created_at).toLocaleString()}
-                {message.mine && message.read_at ? ' · Read' : ''}
-              </Text>
+              <Feather name="clock" size={12} color={colors.secondary} style={{ marginTop: 4 }} />
             </View>
-          ))}
+          )}
         </ScrollView>
         {context ? (
           <View
@@ -287,18 +340,15 @@ export default function ChatScreen() {
           >
             <Feather name="plus" size={18} color={colors.brand} />
           </Pressable>
-          <TextInput
+          <GrowingTextInput
+            maxHeight={164}
             autoFocus={!!context}
             value={draft}
-            editable={!chat.busy}
             onChangeText={chat.change}
             placeholder="Write a message…"
             placeholderTextColor={colors.muted}
             style={styles.input}
-            multiline
             maxLength={1000}
-            onSubmitEditing={send}
-            submitBehavior="submit"
           />
           <Pressable
             accessibilityLabel="Send message"
@@ -309,21 +359,16 @@ export default function ChatScreen() {
             <Feather name="arrow-up" size={17} color="#FFFFFF" />
           </Pressable>
         </View>
+        {!!chat.bodyError && (
+          <Text accessibilityRole="alert" style={{ color: colors.fieldError }}>
+            {chat.bodyError}
+          </Text>
+        )}
       </KeyboardAvoidingView>
       <Modal visible={!!openPhoto} animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close photo"
-            onPress={() => setOpenPhoto(null)}
-            style={{ alignSelf: 'flex-end', padding: 14 }}
-          >
-            <Feather name="x" color="#FFF" size={24} />
-          </Pressable>
-          {openPhoto && (
-            <Image source={{ uri: openPhoto }} style={{ flex: 1 }} contentFit="contain" />
-          )}
-        </SafeAreaView>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#080B09' }}>
+          {openPhoto && <SwipePhoto uri={openPhoto} onClose={() => setOpenPhoto(null)} />}
+        </GestureHandlerRootView>
       </Modal>
     </SafeAreaView>
   );
@@ -342,10 +387,10 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.line,
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
-  back: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   person: { flex: 1 },
   name: { color: colors.ink, fontSize: 12, fontWeight: '600' },
-  status: { color: colors.brand, fontSize: 9, marginTop: 3 },
+  status: { color: colors.brand, fontSize: 12, marginTop: 3 },
   action: {
     width: 36,
     height: 36,
@@ -366,18 +411,29 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    marginBottom: 23,
+    marginTop: 14,
+    marginBottom: 6,
   },
-  dayLine: { height: 1, width: 30, backgroundColor: colors.line },
-  dayLabel: { fontSize: 8, letterSpacing: 1.4, color: colors.muted, fontWeight: '700' },
+  dayLine: { height: StyleSheet.hairlineWidth, flex: 1, backgroundColor: colors.line },
+  dayLabel: {
+    fontSize: 12,
+    color: colors.secondary,
+    fontWeight: '600',
+    backgroundColor: colors.canvasAlt,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
   hello: { color: colors.muted, fontSize: 10, textAlign: 'center', marginBottom: 17 },
   bubbleWrap: { alignSelf: 'flex-start', maxWidth: '82%', marginTop: 11 },
   mineWrap: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  photoGroup: { gap: 6 },
   bubble: { borderRadius: 17, paddingVertical: 10, paddingHorizontal: 13 },
   theirBubble: { backgroundColor: colors.surface, borderBottomLeftRadius: 5 },
   mineBubble: { backgroundColor: colors.brand, borderBottomRightRadius: 5 },
-  bubbleText: { color: colors.ink, fontSize: 11, lineHeight: 16 },
-  time: { color: colors.muted, fontSize: 8, marginTop: 4, marginHorizontal: 3 },
+  bubbleText: { color: colors.ink, fontSize: 14, lineHeight: 20 },
+  time: { color: colors.muted, fontSize: 11, marginTop: 4, marginHorizontal: 3 },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -399,14 +455,13 @@ const useStyles = createThemedStyles((colors) => ({
   },
   input: {
     flex: 1,
-    minHeight: 40,
-    maxHeight: 105,
+    lineHeight: 20,
     borderRadius: radius.lg,
     backgroundColor: colors.canvas,
     paddingHorizontal: 14,
     paddingVertical: 10,
     color: colors.ink,
-    fontSize: 11,
+    fontSize: 15,
   },
   send: {
     width: 38,

@@ -1,3 +1,9 @@
+import { CopyNotice } from '../src/components/ui/CopyableText';
+import { useAppPresence } from '../src/services/api/presence';
+import { useReducedMotion } from 'react-native-reanimated';
+import { motion } from '../src/theme/tokens';
+import { SocialNotice } from '../src/components/ui/SocialNotice';
+import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useDeviceNotifications } from '../src/services/api/devices';
 import { onInvalidSession } from '../src/services/api/client';
@@ -23,7 +29,10 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
-  const [firstPath] = useState(usePathname());
+  const pathname = usePathname();
+  const reduced = useReducedMotion();
+  const fade = { animation: reduced ? ('none' as const) : ('fade' as const) };
+  const [firstPath] = useState(pathname);
   const hydrated = useSyncExternalStore(
     useSocialStore.persist.onFinishHydration,
     useSocialStore.persist.hasHydrated,
@@ -31,6 +40,7 @@ export default function RootLayout() {
   );
   useStartup(hydrated && firstPath !== '/', 0);
   useDeviceNotifications();
+  useAppPresence();
   useEffect(
     () =>
       onInvalidSession(() => {
@@ -57,69 +67,56 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={activeScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <Stack screenOptions={{ navigationBarHidden: true, autoHideHomeIndicator: true }}>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="stories/create" options={{ headerShown: false }} />
-          <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <StatusBar
+          style={
+            activeScheme === 'dark' ||
+            pathname === '/post/image' ||
+            pathname === '/reels' ||
+            pathname.startsWith('/reels/')
+              ? 'light'
+              : 'dark'
+          }
+        />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            navigationBarHidden: true,
+            autoHideHomeIndicator: true,
+            animation: reduced ? 'none' : 'slide_from_right',
+            animationDuration: motion.standard,
+          }}
+        >
+          <Stack.Screen name="index" options={fade} />
+          <Stack.Screen
+            name="stories/create"
+            options={{ animation: reduced ? 'none' : 'slide_from_bottom' }}
+          />
+          <Stack.Screen name="onboarding" options={fade} />
+          <Stack.Screen name="(auth)" options={fade} />
+          <Stack.Screen name="(tabs)" options={fade} />
           <Stack.Screen
             name="stories/[id]"
-            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+            options={{ presentation: 'fullScreenModal', ...fade }}
           />
-          <Stack.Screen
-            name="reels/[id]"
-            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
-          />
-          <Stack.Screen
-            name="messages/index"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="messages/[id]"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="post/[id]"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="post/image"
-            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
-          />
-          <Stack.Screen
-            name="terms"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="user/[id]"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
+          <Stack.Screen name="reels/[id]" options={{ presentation: 'fullScreenModal', ...fade }} />
+          <Stack.Screen name="messages/index" />
+          <Stack.Screen name="messages/[id]" />
+          <Stack.Screen name="post/[id]" />
+          <Stack.Screen name="post/image" options={{ presentation: 'fullScreenModal', ...fade }} />
+          <Stack.Screen name="terms" />
+          <Stack.Screen name="user/[id]" />
           <Stack.Screen
             name="profile/edit"
-            options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }}
+            options={{ presentation: 'modal', animation: reduced ? 'none' : 'slide_from_bottom' }}
           />
-          <Stack.Screen
-            name="settings"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="saved"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="privacy"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="about"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
-          <Stack.Screen
-            name="help"
-            options={{ headerShown: false, animation: 'slide_from_right' }}
-          />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="saved" />
+          <Stack.Screen name="privacy" />
+          <Stack.Screen name="about" />
+          <Stack.Screen name="help" />
         </Stack>
+        <SocialNotice />
+        <CopyNotice />
       </ThemeProvider>
     </GestureHandlerRootView>
   );

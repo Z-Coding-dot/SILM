@@ -14,6 +14,22 @@ class StoryTest extends TestCase
 {
     use DatabaseTransactions;
 
+    public function test_text_stories_need_nonempty_text_and_no_attachment(): void
+    {
+        $owner = User::factory()->create()->refresh();
+        $owner->settings()->create();
+        $this->withToken($owner->createToken('phone')->plainTextToken);
+        $path = '/api/v1/stories';
+        $body = ['client_id' => Str::uuid(), 'caption' => 'سلام دنیا'];
+        $this->postJson($path, ['client_id' => Str::uuid(), 'caption' => '  '])->assertUnprocessable();
+        $this->postJson($path, ['client_id' => Str::uuid(), 'caption' => str_repeat('a', 161)])->assertUnprocessable();
+        $this->postJson($path, $body + ['media_id' => Str::uuid()])->assertUnprocessable();
+        $id = $this->postJson($path, $body)->assertCreated()->assertJsonPath('data.image', null)->assertJsonPath('data.video', null)->json('data.id');
+        $this->postJson($path, $body)->assertOk()->assertJsonPath('data.id', $id);
+        $this->getJson($path.'/'.$id)->assertOk()->assertJsonPath('data.caption', $body['caption']);
+        $this->assertDatabaseMissing('story_media', ['story_id' => $id]);
+    }
+
     public function test_story_access_replies_and_expiration(): void
     {
         Storage::fake('s3');

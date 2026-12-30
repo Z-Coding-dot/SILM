@@ -27,6 +27,21 @@ async function run() {
     };
     const label = (name) => page.getByLabel(name, { exact: true }).filter({ visible: true }).last();
 
+    async function checkCenteredEditor(name) {
+      const input = label(name);
+      const layout = await input.evaluate((field) => {
+        const box = field.getBoundingClientRect();
+        const preview = field.parentElement.parentElement.getBoundingClientRect();
+        return {
+          offset: Math.abs(box.top + box.height / 2 - preview.top - preview.height / 2),
+          alignment: getComputedStyle(field).textAlign,
+          bottom: box.bottom,
+        };
+      });
+      assert.ok(layout.offset < 2);
+      assert.equal(layout.alignment, 'center');
+      assert.ok(layout.bottom < (await text('Share story').boundingBox()).y);
+    }
     await label('Create your story').click();
     await label('Close story creator').click();
     await label('Add to your story').click();
@@ -38,6 +53,7 @@ async function run() {
       await picker.setFiles({ name: 'story.png', mimeType: 'image/png', buffer });
     }
     await label('Story caption').fill('Test story');
+    await checkCenteredEditor('Story caption');
     let uploads = 0;
     page.on('request', (r) => {
       if (r.url() === api + '/media' && r.method() === 'POST') uploads++;
@@ -46,7 +62,7 @@ async function run() {
       r.request().method() === 'POST' ? r.abort() : r.continue(),
     );
     await text('Share story').click();
-    await text('Unable to connect. Check your connection and try again.').waitFor();
+    await text('Could not confirm publication. Tap Share to retry.').waitFor();
     await page.unroute('**/api/v1/stories');
     await text('Share story').click();
     await label('View your story').waitFor();
@@ -76,7 +92,8 @@ async function run() {
     await action('Story reply').fill('A story reply');
     await action('Send reply').click();
     await viewer.getByText('Reply sent').waitFor();
-    await action('Close story').click();
+    await require('./swipe.cjs')(viewer);
+    await viewer.waitForURL((u) => !u.pathname.includes('/stories/'));
     assert.equal((await call('GET', '/conversations/unread')).unread, 1);
     console.log('Direct view, like, unlike and linked reply passed');
     await label('View your story').click();
@@ -87,6 +104,29 @@ async function run() {
     await label('Create your story').waitFor();
     assert.equal((await call('GET', '/stories')).length, 0);
     console.log('Owner cancel and deletion passed');
+    await label('Create your story').click();
+    await label('Write text story').click();
+    await label('Story text').fill('سلام دنیا');
+    await page.setViewportSize({ width: 360, height: 365 });
+    await label('Story text').focus();
+    await page.waitForFunction(() => {
+      const r = document.querySelector('[aria-label="Story text"]').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight;
+    });
+    await checkCenteredEditor('Story text');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await text('Share story').click();
+    await label('View your story').waitFor();
+    const [words] = await call('GET', '/stories');
+    assert.equal(words.caption, 'سلام دنیا');
+    assert.equal(words.image, null);
+    assert.equal(words.video, null);
+    await label('View your story').click();
+    await text('سلام دنیا').waitFor();
+    await label('Delete story').click();
+    await text('Delete permanently').click();
+    await label('Create your story').waitFor();
+    console.log('Text posting, small viewport, viewing and deletion passed');
     const clip = require('node:child_process').execFileSync('ffmpeg', [
       '-v',
       'error',
@@ -114,6 +154,7 @@ async function run() {
     await videoPicker.setFiles({ name: 'video.mp4', mimeType: 'video/mp4', buffer: clip });
     await text('Change video').waitFor();
     await label('Story caption').fill('Video story');
+    await checkCenteredEditor('Story caption');
     await text('Share story').click();
     await label('View your story').waitFor();
     const [published] = await call('GET', '/stories');

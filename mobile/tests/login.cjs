@@ -31,7 +31,8 @@ async function run() {
     await text('Welcome back').waitFor();
     console.log('Recovery and registration links passed');
     await signIn();
-    await text('Enter a valid email and a password of at least 8 characters.').waitFor();
+    await text('Enter a valid email address.').waitFor();
+    await text('Enter a password of at least 8 characters.').waitFor();
     await page.getByPlaceholder('you@example.com').fill(process.env.SILM_TEST_EMAIL);
     const password = page.getByPlaceholder('At least 8 characters');
     await password.fill('incorrect');
@@ -50,12 +51,9 @@ async function run() {
     await text('For you').waitFor();
     assert.ok(await page.evaluate(() => !!sessionStorage.getItem('silm.session.v1')));
     console.log('Login retry passed');
+    const ready = page.waitForResponse((r) => r.url().endsWith('/me/preferences') && r.ok());
     await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() =>
-      Object.keys(document.querySelector('[role=button]') ?? {}).some((k) =>
-        k.startsWith('__reactFiber'),
-      ),
-    );
+    await ready;
     await text('Log out').click();
     await text('Log out of SILM?').waitFor();
     await page.getByRole('button', { name: 'Log out', exact: true }).last().click();

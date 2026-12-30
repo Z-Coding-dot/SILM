@@ -25,14 +25,81 @@ async function run() {
     await page.goto('http://localhost:18117', { waitUntil: 'domcontentloaded', timeout: 90000 });
     await Promise.all(loaded);
     await text('Could not load items. Try again.').click();
+    await label('Like post').waitFor();
+    const refreshed = ['/feed?filter=for-you', '/stories', '/reels', '/conversations/unread'].map(
+      (path) => page.waitForResponse((r) => r.url() === api + path && r.ok()),
+    );
+    // RN Web discards the native gesture. Exercise the actual bound callback in the QA build.
+    await label('Like post').evaluate((node) => {
+      let fiber = node[Object.keys(node).find((k) => k.startsWith('__reactFiber'))];
+      while (fiber) {
+        const control = fiber.memoizedProps?.refreshControl;
+        if (control?.props?.onRefresh) {
+          control.props.onRefresh();
+          return;
+        }
+        fiber = fiber.return;
+      }
+      throw new Error('No Home refresh control found');
+    });
+    await Promise.all(refreshed);
+    console.log('Home refresh callback reloaded all four endpoints');
     await text('Load more').click();
     await page
       .getByText(/Bookmark 20/)
       .first()
       .waitFor();
-    console.log('Home preview requests, failure retry and pagination passed');
+    const caption = text('Bookmark 0');
+    const appearance = await caption.evaluate((node) => [
+      parseFloat(getComputedStyle(node).fontSize),
+      Number(getComputedStyle(node).fontWeight),
+    ]);
+    assert.ok(appearance[0] === 17 && appearance[1] >= 700);
+    assert.ok((await caption.boundingBox()).y < (await label('Like post').boundingBox()).y);
+    for (const [body, dir, align] of [
+      ['Bookmark 0', 'ltr', 'left'],
+      ['🌿 ۱۴۰۵ سلام دنیا!', 'rtl', 'right'],
+      ['مرحبا بكم في SILM', 'rtl', 'right'],
+      ['Hello کابل', 'ltr', 'left'],
+    ]) {
+      assert.deepEqual(
+        await text(body).evaluate((node) => [
+          getComputedStyle(node).direction,
+          getComputedStyle(node).textAlign,
+        ]),
+        [dir, align],
+      );
+    }
+    console.log('Dari, Arabic and mixed caption alignment passed');
+    let visits = 0;
+    page.on('request', (r) => {
+      if (r.url() === api + '/feed?filter=for-you') visits++;
+    });
+    await label('Profile').click();
+    await text('Edit profile').waitFor();
+    await label('Home').click();
+    await text('Bookmark 20').waitFor({ timeout: 5000 });
+    assert.equal(visits, 0);
+    console.log('Bold caption, action order, tab reuse and pagination passed');
     await label('Like post').click();
     await label('Unlike post').waitFor();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="like-heart"]')].filter(
+          (n) => Number(getComputedStyle(n).opacity) > 0.4,
+        ).length === 1,
+      null,
+      { timeout: 3000 },
+    );
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('[data-testid="like-heart"]')].every(
+          (n) => Number(getComputedStyle(n).opacity) === 0,
+        ),
+      null,
+      { timeout: 3000 },
+    );
+    console.log('Single centered heart appeared and faded');
     await page
       .getByText(/Bookmark 20/)
       .first()
@@ -66,23 +133,45 @@ async function run() {
       assert.equal((await get('/posts/' + first.id))[key], false);
     }
     console.log('Follow, filters, like, save, repost and undo passed');
-    await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (value) => {
+            window.testShare = value;
+          },
+        },
+      });
+    });
     const shared = page.waitForResponse(
       (r) => r.url().endsWith('/shares') && r.request().method() === 'POST',
     );
     await label('Share post').click();
     assert.ok((await shared).ok());
-    assert.ok(
-      (await page.evaluate(() => navigator.clipboard.readText())).includes(
-        'silm://post/' + first.id,
-      ),
-    );
+    assert.ok((await page.evaluate(() => window.testShare)).includes('silm://post/' + first.id));
     await label('Comments').click();
-    await label('Write a comment').fill('QA home comment');
+    await page.route(
+      api + '/posts/' + first.id + '/comments',
+      (r) => r.fulfill({ status: 422, json: { errors: { body: ['Check your comment.'] } } }),
+      { times: 1 },
+    );
+    await label('Write a comment').fill('Rejected comment');
     await label('Post comment').click();
-    await text('QA home comment').waitFor();
+    await text('Check your comment.').waitFor();
+    assert.ok(
+      (await text('Check your comment.').boundingBox()).y >
+        (await label('Write a comment').boundingBox()).y,
+    );
+    await label('Write a comment').fill('QA home comment');
+    await text('Check your comment.').waitFor({ state: 'hidden' });
+    await label('Post comment').click();
+    await label('Sending reply').waitFor({ state: 'hidden' });
+    await page
+      .getByText(/QA home comment/)
+      .first()
+      .waitFor();
     assert.equal((await get('/posts/' + first.id + '/comments'))[0].body, 'QA home comment');
-    console.log('Comment persisted and opened detail');
+    console.log('Comment persisted inline');
   } finally {
     await browser.close();
   }

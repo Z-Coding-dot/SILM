@@ -1,3 +1,4 @@
+import { Loader } from '../src/components/ui/Loader';
 import { useStartup } from '../src/services/api/useStartup';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Redirect } from 'expo-router';
@@ -81,6 +82,7 @@ export default function EntryRoute() {
         <Text style={styles.brand}>SILM</Text>
         <Text style={styles.tagline}>A World at Peace, People Connected.</Text>
       </Animated.View>
+      {!session.error && !loadDelayed && <Loader />}
       {((!hydrated && loadDelayed) || session.error) && (
         <View style={styles.retry}>
           <Text style={styles.loadMessage}>

@@ -1,3 +1,9 @@
+## Run SILM in VS Code
+
+Open the **Silm** folder containing both **backend** and **mobile**. Start PostgreSQL, then press **Ctrl+Shift+B** to launch Laravel, Reverb, separate workers for live updates and video processing, and Expo. Alternatively, select **SILM - Run on phone** in Run and Debug and press **F5**. Use one shortcut at a time. Scan the terminal QR code in Expo Go on the same private Wi-Fi. Stop with **Ctrl+C** in the Expo terminal.
+
+For local email codes, use **Terminal > Run Task > SILM - Watch local verification codes** before requesting a code. Keep the code terminal private.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

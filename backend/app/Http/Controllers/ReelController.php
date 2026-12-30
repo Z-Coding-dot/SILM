@@ -6,6 +6,7 @@ use App\Http\Resources\ReelResource;
 use App\Models\Media;
 use App\Models\Reel;
 use App\Models\User;
+use App\Services\Activity;
 use App\Services\Posts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -63,6 +64,7 @@ class ReelController extends Controller
                 $reel->media()->attach($cover, ['role' => 'cover']);
             }
             $this->posts->tags($reel);
+            Activity::published($owner->id, 'reel', $reel->id);
 
             return $reel;
         });
@@ -87,7 +89,10 @@ class ReelController extends Controller
     public function destroy(Reel $reel)
     {
         Gate::authorize('delete', $reel);
-        $reel->delete();
+        DB::transaction(function () use ($reel) {
+            $reel->delete();
+            DB::table('notifications')->where('target_type', 'reel')->where('target_id', $reel->id)->delete();
+        });
 
         return response()->noContent();
     }

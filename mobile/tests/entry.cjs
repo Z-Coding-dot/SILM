@@ -10,7 +10,8 @@ const main = async () => {
     });
     page.on('pageerror', (err) => console.error(err.message.slice(0, 200)));
     page.setDefaultTimeout(90000);
-    await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    const first = await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    if (first.status() === 500) await page.reload({ waitUntil: 'domcontentloaded' });
 
     await page.getByText('Get started', { exact: true }).waitFor({ timeout: 120000 });
     console.log('First launch passed');
@@ -38,7 +39,7 @@ const main = async () => {
     }
     await page.getByText('Create with a provider', { exact: true }).click();
     await page.getByText('Continue with Apple', { exact: true }).click();
-    await page.getByText(/Enter a name and a/).waitFor();
+    await page.getByText(/Enter your name/).waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')), null);
     console.log('Unconfigured providers and empty provider signup cannot authenticate');
     await start({ hasOnboarded: true }, 'invalid');

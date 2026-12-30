@@ -1,3 +1,5 @@
+import { Loader } from './ui/Loader';
+import { RowsSkeleton } from './ui/Skeleton';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -82,7 +84,11 @@ export function Connections({
             </View>
           ))}
           {page.loading ? (
-            <Text style={link}>Loading…</Text>
+            page.rows.length ? (
+              <Loader />
+            ) : (
+              <RowsSkeleton count={3} />
+            )
           ) : page.error ? (
             <Text style={link} onPress={page.more}>
               {page.error} Retry

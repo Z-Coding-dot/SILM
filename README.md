@@ -1,5 +1,15 @@
 # SILM
 
+## Run SILM in VS Code
+
+Open the **Silm** folder containing both **backend** and **mobile**. Start PostgreSQL, then press **Ctrl+Shift+B** to launch Laravel, Reverb, separate workers for live updates and video processing, and Expo. Alternatively, select **SILM - Run on phone** in Run and Debug and press **F5**. Use one shortcut at a time. Scan the terminal QR code in Expo Go on the same private Wi-Fi. Stop with **Ctrl+C** in the Expo terminal.
+
+For local email codes, use **Terminal > Run Task > SILM - Watch local verification codes** before requesting a code. Keep the code terminal private.
+
+## Phone development on Windows
+
+From the project root with local PostgreSQL running, run `powershell -ExecutionPolicy Bypass -File .\phone.ps1 all`. This starts Laravel, Reverb, the database queue worker and Expo Go. Scan the QR on the same private Wi-Fi. For separate terminals use `backend` and `expo` instead of `all`. If Laravel logs email locally, run `powershell -ExecutionPolicy Bypass -File .\phone.ps1 codes` before requesting a code. Keep the worker running for video posts and stories. PHP needs GD with WebP and PostgreSQL support. FFmpeg and FFprobe must be on PATH or in the local tool directory used by phone.ps1.
+
 ### A World at Peace, People Connected.
 
 SILM pairs an Expo mobile client with a Laravel API and PostgreSQL. The feed, stories, Reels, search, messages, activity and profiles use the server. A new database starts empty.

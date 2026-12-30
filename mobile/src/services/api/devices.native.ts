@@ -22,6 +22,12 @@ export async function registerForPush(prompt: boolean): Promise<void> {
       name: 'Activity',
       importance: AndroidImportance.DEFAULT,
     });
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync('messages', {
+      name: 'Messages',
+      importance: AndroidImportance.HIGH,
+      sound: 'default',
+    });
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && prompt && permission.canAskAgain)
     permission = await Notifications.requestPermissionsAsync();

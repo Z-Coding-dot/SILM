@@ -21,6 +21,7 @@ function palette(dark: boolean) {
     gold: '#C99535',
     success: '#3E8D64',
     warning: '#C38C2F',
+    fieldError: dark ? '#FFA79B' : '#A1352B',
     error: '#B9574A',
     glass: dark ? 'rgba(20,30,24,0.82)' : 'rgba(252,254,252,0.72)',
     glassEdge: dark ? 'rgba(70,90,76,0.72)' : 'rgba(255,255,255,0.82)',

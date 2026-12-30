@@ -1,7 +1,20 @@
+import { useOnlinePeers } from '../../src/services/api/presence';
+import { inboxTime } from '../../src/localization/time';
+import { Loader } from '../../src/components/ui/Loader';
+import { RowsSkeleton } from '../../src/components/ui/Skeleton';
 import { useEffect, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
@@ -28,15 +41,27 @@ export default function MessagesScreen() {
     return () => clearTimeout(t);
   }, [query]);
   const inbox = usePages<Thread>('/conversations?q=' + encodeURIComponent(term));
+  const online = useOnlinePeers(inbox.rows.map((row) => row.peer.id));
   const { people, failed } = usePeople(query);
   useLive('user', (event) => {
-    if (event === 'connected' || event === 'notification.created') void inbox.refresh();
+    if (event === 'connected' || event === 'notification.created') void inbox.reconcile();
   });
+  function confirmArchive(id: string, name: string) {
+    const title = 'Archive chat with ' + name + '?';
+    if (Platform.OS === 'web') {
+      if (window.confirm(title)) void archive(id);
+    } else
+      Alert.alert(title, undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Archive', onPress: () => void archive(id) },
+      ]);
+  }
   async function archive(id: string) {
     try {
       setError('');
       await request('/conversations/' + id + '/archive', { method: 'PUT' });
       inbox.setRows((old) => old.filter((t) => t.id !== id));
+      void inbox.reconcile();
     } catch {
       setError('Could not archive. Try again.');
     }
@@ -56,12 +81,15 @@ export default function MessagesScreen() {
             value={query}
             onChangeText={setQuery}
             accessibilityLabel="Search people"
-            placeholder="Search people by name or username"
-            placeholderTextColor={colors.muted}
+            placeholder="Search by name or username"
+            placeholderTextColor={colors.secondary}
+            underlineColorAndroid="transparent"
             style={styles.input}
           />
-          {failed && <Text style={{ color: colors.error }}>Unable to load people.</Text>}
         </View>
+        {failed && (
+          <Text style={{ color: colors.fieldError, marginTop: 8 }}>Unable to load people.</Text>
+        )}
         <View style={styles.peopleRow}>
           <Text style={styles.section}>Your people</Text>
           <ScrollView
@@ -79,6 +107,7 @@ export default function MessagesScreen() {
               >
                 <View style={styles.storyAvatar}>
                   <Avatar uri={user.avatar} size={48} />
+                  {online.has(user.id) && <View style={styles.online} />}
                 </View>
                 <Text style={styles.personName}>{user.name.split(' ')[0]}</Text>
               </Pressable>
@@ -90,7 +119,11 @@ export default function MessagesScreen() {
         </View>
         {!!error && <Text style={{ color: colors.error }}>{error}</Text>}
         {inbox.loading ? (
-          <Text style={styles.noteText}>Loading conversations…</Text>
+          inbox.rows.length ? (
+            <Loader />
+          ) : (
+            <RowsSkeleton />
+          )
         ) : inbox.error ? (
           <Text style={styles.noteText} onPress={inbox.refresh}>
             {inbox.error} Retry
@@ -101,35 +134,36 @@ export default function MessagesScreen() {
         {inbox.rows.map(({ peer: user, id, last_body, unread, updated_at }) => {
           return (
             <Pressable
-              key={user.id}
+              key={id}
               onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}
               accessibilityRole="button"
               accessibilityLabel={'Open chat with ' + user.name}
+              accessibilityHint="Long press to archive"
+              onLongPress={() => confirmArchive(id, user.name)}
               style={styles.conversation}
             >
-              <Avatar uri={user.avatar ?? ''} size={50} />
+              <View>
+                <Avatar uri={user.avatar ?? ''} size={50} />
+                {online.has(user.id) && <View accessibilityLabel="Online" style={styles.online} />}
+              </View>
               <View style={styles.convoCopy}>
-                <Text style={styles.name}>{user.name}</Text>
-                <Text numberOfLines={1} style={styles.preview}>
+                <Text numberOfLines={1} style={[styles.name, unread > 0 && { fontWeight: '700' }]}>
+                  {user.name}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.preview, unread > 0 && { color: colors.ink, fontWeight: '600' }]}
+                >
                   {last_body ?? 'Open conversation'}
                 </Text>
               </View>
-              <View style={styles.right}>
-                <Text style={styles.time}>{new Date(updated_at).toLocaleDateString()}</Text>
+              <View pointerEvents="none" style={styles.right}>
+                <Text style={styles.time}>{inboxTime(updated_at)}</Text>
                 {(unread ?? 0) > 0 && (
                   <View style={styles.unread}>
                     <Text style={styles.unreadText}>{unread}</Text>
                   </View>
                 )}
-                <Pressable
-                  accessibilityLabel={'Archive chat with ' + user.name}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    void archive(id);
-                  }}
-                >
-                  <Feather name="archive" size={18} color={colors.secondary} />
-                </Pressable>
               </View>
             </Pressable>
           );
@@ -153,7 +187,7 @@ const useStyles = createThemedStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingHorizontal: 20, paddingTop: 9, paddingBottom: 35 },
   search: {
-    height: 43,
+    minHeight: 48,
     borderRadius: 13,
     paddingHorizontal: 12,
     backgroundColor: colors.surface,
@@ -162,7 +196,14 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 8,
     marginTop: 8,
   },
-  input: { flex: 1, color: colors.ink, fontSize: 11 },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    paddingVertical: 12,
+    textAlignVertical: 'center',
+    color: colors.ink,
+    fontSize: 15,
+  },
   peopleRow: { marginTop: 25 },
   section: { color: colors.ink, fontSize: 14, fontWeight: '600', marginBottom: 13 },
   person: { alignItems: 'center', width: 58, gap: 5 },
@@ -193,21 +234,21 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
-  convoCopy: { flex: 1 },
-  name: { color: colors.ink, fontSize: 12, fontWeight: '600' },
-  preview: { color: colors.secondary, fontSize: 10, marginTop: 4 },
+  convoCopy: { flex: 1, minWidth: 0 },
+  name: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  preview: { color: colors.secondary, fontSize: 13, marginTop: 4 },
   right: { alignItems: 'flex-end', gap: 7 },
-  time: { color: colors.muted, fontSize: 9 },
+  time: { color: colors.secondary, fontSize: 11 },
   unread: {
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
+    paddingHorizontal: 5,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unreadText: { color: '#FFFFFF', fontSize: 8, fontWeight: '700' },
+  unreadText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   note: {
     flexDirection: 'row',
     alignItems: 'center',

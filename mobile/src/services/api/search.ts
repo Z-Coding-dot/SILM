@@ -1,3 +1,4 @@
+import { readScreen, saveScreen, screenRevision } from './screenCache';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import { request } from './client';
@@ -12,18 +13,20 @@ type Results = {
   hashtags: Group<{ id: number; name: string }>;
 };
 export function useSearch(query: string, topic: string) {
-  const [result, set] = useState<Results>();
-  const [error, fail] = useState('');
-  const [loading, load] = useState(true);
-  const active = useRef<AbortController | null>(null);
-  const pending = useRef(new Set<string>());
   const path =
     '/search?q=' + encodeURIComponent(query.trim()) + '&topic=' + encodeURIComponent(topic);
+  const loaded = useRef('');
+  const [result, set] = useState<Results | undefined>(() => readScreen<Results>(path));
+  const [error, fail] = useState('');
+  const [loading, load] = useState(!result);
+  const active = useRef<AbortController | null>(null);
+  const pending = useRef(new Set<string>());
   const fetchPage = useCallback(
     async (group?: keyof Results, cursor?: string | null) => {
       active.current?.abort();
       const controller = new AbortController();
       active.current = controller;
+      const started = screenRevision();
       load(true);
       fail('');
       try {
@@ -38,6 +41,8 @@ export function useSearch(query: string, topic: string) {
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
+        loaded.current = path;
+        if (!group) saveScreen(path, data, started);
         set((old) => {
           if (!old || !group) return data;
           const prev = old[group].items;
@@ -62,15 +67,27 @@ export function useSearch(query: string, topic: string) {
   );
   useFocusEffect(
     useCallback(() => {
-      set(undefined);
+      const cleanup = () => active.current?.abort();
+      const cached = readScreen<Results>(path);
+      if (cached) {
+        if (loaded.current !== path) set(cached);
+        loaded.current = path;
+        load(false);
+        fail('');
+        return cleanup;
+      }
+      if (loaded.current !== path) {
+        set(undefined);
+        loaded.current = '';
+      }
       load(true);
       fail('');
       const timer = setTimeout(() => void fetchPage(), 250);
       return () => {
         clearTimeout(timer);
-        active.current?.abort();
+        cleanup();
       };
-    }, [fetchPage]),
+    }, [fetchPage, path]),
   );
   async function follow(id: string) {
     if (pending.current.has(id)) return;

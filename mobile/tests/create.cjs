@@ -12,6 +12,15 @@ async function run() {
     await page.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), token);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 150000 });
     await text('Your circle is getting started').waitFor();
+    let windowStart = Date.now();
+    let remaining = 60;
+    page.on('response', (response) => {
+      const headers = response.headers();
+      if (headers['x-ratelimit-limit'] !== '60') return;
+      const next = Number(headers['x-ratelimit-remaining']);
+      if (next > remaining) windowStart = Date.now();
+      remaining = next;
+    });
     page.on('console', (m) => {
       if (m.type() === 'error') console.log(m.text().slice(0, 105));
     });
@@ -41,6 +50,8 @@ async function run() {
     await text('Write a caption or choose a photo before sharing.').waitFor();
     await label('Post caption').fill('QA text post');
     await text('Share').click();
+    await label('View published post').waitFor();
+    await label('Dismiss banner').click();
     await label('Like post').waitFor();
     await page
       .getByText(/QA text post/)
@@ -66,9 +77,12 @@ async function run() {
       r.request().method() === 'POST' ? r.abort() : r.continue(),
     );
     await text('Share with your community').click();
-    await text('Unable to connect. Check your connection and try again.').waitFor();
+    await text('For you').waitFor();
+    await label('Review upload').click();
+    await text('Could not confirm publication. Tap Share to retry.').waitFor();
     await page.unroute('**/api/v1/posts');
     await text('Share').click();
+    await label('Dismiss banner').click();
     await page.getByLabel('Like post', { exact: true }).nth(1).waitFor();
     await page
       .getByText(/QA carousel/)
@@ -83,7 +97,7 @@ async function run() {
     await label('Create').click();
     await text('Video reel').click();
     await text('Share').click();
-    await text('Select a video up to 100 seconds long.').waitFor();
+    await text('Select a video to share.').waitFor();
     const clip = require('node:child_process').execFileSync('ffmpeg', [
       '-v',
       'error',
@@ -92,7 +106,7 @@ async function run() {
       '-i',
       'color=c=red:s=144x256:r=24',
       '-t',
-      '2',
+      '108',
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -104,17 +118,39 @@ async function run() {
       'pipe:1',
     ]);
     await pick(text('Choose a video'), { name: 'test.mp4', mimeType: 'video/mp4', buffer: clip });
-    await label('Choose Reel cover image').waitFor();
-    await text('Share').click();
-    await text('Choose a cover photo for this Reel.').waitFor();
-    await pick(label('Choose Reel cover image'), await img(144));
+    await label('Remove video').waitFor();
     await label('Reel caption').fill('QA video');
+    await page.route(
+      '**/media/videos',
+      async (route) => {
+        await page.getByRole('progressbar', { name: /Uploading reel|Finishing upload/ }).waitFor();
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await text('Share').click();
+    await text('For you').waitFor();
+    await label('View published Reel').click({ timeout: 60000 });
     await page.waitForURL('**/reels/*', { timeout: 40000 });
     const [reel] = await call('GET', '/reels');
     assert.equal(reel.caption, 'QA video');
-    assert.ok(reel.durationMs <= 100000);
+    assert.equal(reel.durationMs, 100000);
+    assert.equal(
+      await page
+        .getByRole('progressbar', {
+          name: /Uploading reel|Finishing upload|Processing reel|Publishing reel/,
+        })
+        .count(),
+      0,
+    );
+    assert.ok(reel.thumbnailUri);
+    assert.ok((await page.request.get(reel.thumbnailUri)).ok());
     console.log('Reel video processing, cover and publication passed');
+    // The next section performs many actions in quick succession.
+    if (remaining < 45) {
+      const pause = Math.max(0, windowStart + 62000 - Date.now());
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
     for (const [on, off, prop] of [
       ['Like Reel', 'Unlike Reel', 'liked'],
       ['Save', 'Remove bookmark', 'saved'],
@@ -130,6 +166,8 @@ async function run() {
     await label('Like comment').click();
     await label('Unlike comment').click();
     await label('Like comment').waitFor();
+    assert.equal(await text('Reply').count(), 0);
+    await text('QA reel reply').click({ delay: 650 });
     await text('Reply').click();
     await label('Post comment').click();
     await text('Comments · 2 ×').waitFor();

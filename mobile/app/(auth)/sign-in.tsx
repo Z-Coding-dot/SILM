@@ -1,3 +1,4 @@
+import { FieldMessage, useFieldErrors } from '../../src/components/auth/fields';
 import { useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -16,16 +17,24 @@ export default function SignInScreen() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const { errors, validate, server, clear } = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim()) || password.length < 8) {
-      setError('Enter a valid email and a password of at least 8 characters.');
+    const emailIssue = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())
+      ? undefined
+      : 'Enter a valid email address.';
+    if (
+      !validate({
+        email: emailIssue,
+        password:
+          Array.from(password).length < 8
+            ? 'Enter a password of at least 8 characters.'
+            : undefined,
+      })
+    )
       return;
-    }
     setBusy(true);
-    setError('');
     try {
       const result = await login(identifier.trim(), password);
       if ('challenge' in result) {
@@ -35,7 +44,7 @@ export default function SignInScreen() {
         router.replace('/(tabs)');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to sign in.');
+      server(e, ['email', 'password']);
     } finally {
       setBusy(false);
     }
@@ -60,14 +69,23 @@ export default function SignInScreen() {
               <AuthField
                 label="Email address"
                 value={identifier}
-                onChangeText={setIdentifier}
+                error={errors.email}
+                onChangeText={(value) => {
+                  clear('email');
+                  setIdentifier(value);
+                }}
                 placeholder="you@example.com"
                 keyboardType="email-address"
               />
               <AuthField
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
+                error={errors.password}
+                onChangeText={(value) => {
+                  clear('password');
+                  if (errors.email === 'Invalid email or password.') clear('email');
+                  setPassword(value);
+                }}
                 placeholder="At least 8 characters"
                 secureTextEntry={!showPassword}
                 right={
@@ -83,16 +101,18 @@ export default function SignInScreen() {
                   </Pressable>
                 }
               />
-              {error ? <Text style={authStyles.error}>{error}</Text> : null}
+
               <Pressable
                 onPress={() => router.push('/(auth)/forgot-password')}
                 style={{ alignSelf: 'flex-end' }}
               >
                 <Text style={authStyles.link}>Forgot password?</Text>
               </Pressable>
+              <FieldMessage message={errors.form} />
               <PrimaryButton
+                busy={busy}
                 disabled={busy}
-                title={busy ? 'Signing in...' : 'Sign in'}
+                title={'Sign in'}
                 onPress={submit}
                 style={{ marginTop: 5 }}
               />

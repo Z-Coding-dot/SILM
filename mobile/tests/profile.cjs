@@ -25,7 +25,7 @@ async function run() {
     assert.notEqual(await name.inputValue(), 'Discard me');
     await name.fill('A');
     await text('Save').click();
-    await text('Use a name with at least 2 characters.').waitFor();
+    await text('Enter your name (at least 2 characters).').waitFor();
     await name.fill('QA Editor');
     await label('Username').fill('ab');
     await text('Save changes').click();

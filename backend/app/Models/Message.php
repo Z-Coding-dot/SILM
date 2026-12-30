@@ -11,6 +11,8 @@ class Message extends Model
 {
     use HasUuids;
 
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     protected $table = 'messages';
 
     public function attachments(): BelongsToMany

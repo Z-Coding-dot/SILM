@@ -1,3 +1,6 @@
+import { relativeTime } from '../../src/localization/time';
+import { Loader } from '../../src/components/ui/Loader';
+import { RowsSkeleton } from '../../src/components/ui/Skeleton';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -40,7 +43,7 @@ export default function NotificationsScreen() {
   const lock = useRef(false);
   const unreadCount = page.unread;
   useLive('user', (event) => {
-    if (event === 'connected' || event === 'notification.created') void page.refresh();
+    if (event === 'connected' || event === 'notification.created') void page.reconcile();
   });
   const run = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -131,7 +134,11 @@ export default function NotificationsScreen() {
         {page.rows.map((n) => (
           <View key={n.id} style={[styles.item, !n.read && styles.unreadItem]}>
             <Pressable
-              accessibilityLabel={'Open ' + n.kind + ' from ' + n.user.name}
+              accessibilityLabel={
+                n.kind === 'published'
+                  ? 'Open published ' + n.target_type
+                  : 'Open ' + n.kind + ' from ' + n.user.name
+              }
               onPress={() => markRead(n)}
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
             >
@@ -140,13 +147,15 @@ export default function NotificationsScreen() {
                 <View style={[styles.badge, n.kind.includes('like') && styles.likeBadge]}>
                   <Feather
                     name={
-                      n.kind.includes('follow')
-                        ? 'user-plus'
-                        : n.kind.includes('like')
-                          ? 'heart'
-                          : n.kind === 'mention'
-                            ? 'at-sign'
-                            : 'message-circle'
+                      n.kind === 'published'
+                        ? 'check'
+                        : n.kind.includes('follow')
+                          ? 'user-plus'
+                          : n.kind.includes('like')
+                            ? 'heart'
+                            : n.kind === 'mention'
+                              ? 'at-sign'
+                              : 'message-circle'
                     }
                     size={11}
                     color="#fff"
@@ -155,11 +164,21 @@ export default function NotificationsScreen() {
               </View>
               <View style={styles.copy}>
                 <Text style={styles.message}>
-                  <Text style={styles.person}>{n.user.name} </Text>
-                  {labels[n.kind] ?? 'interacted with you'}
-                  {['like', 'comment', 'mention'].includes(n.kind) ? ' ' + n.target_type : ''}
+                  {n.kind === 'published' ? (
+                    n.target_type === 'reel' ? (
+                      'Your Reel is live.'
+                    ) : (
+                      'Your post is live.'
+                    )
+                  ) : (
+                    <>
+                      <Text style={styles.person}>{n.user.name} </Text>
+                      {labels[n.kind] ?? 'interacted with you'}
+                      {['like', 'comment', 'mention'].includes(n.kind) ? ' ' + n.target_type : ''}
+                    </>
+                  )}
                 </Text>
-                <Text style={styles.time}>{new Date(n.created_at).toLocaleString()}</Text>
+                <Text style={styles.time}>{relativeTime(n.created_at)}</Text>
               </View>
             </Pressable>
             {n.kind === 'follow' && (
@@ -198,7 +217,11 @@ export default function NotificationsScreen() {
         ))}
         <View style={styles.footer}>
           {page.loading ? (
-            <Text style={styles.footerText}>Loading activity…</Text>
+            page.rows.length ? (
+              <Loader />
+            ) : (
+              <RowsSkeleton />
+            )
           ) : page.error || page.cursor ? (
             <Pressable
               onPress={

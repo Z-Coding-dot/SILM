@@ -1,3 +1,6 @@
+import { captionDirection } from '../src/localization/captionDirection';
+import { Loader } from '../src/components/ui/Loader';
+import { RowsSkeleton } from '../src/components/ui/Skeleton';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -27,7 +30,14 @@ export default function SavedPostsScreen() {
             )}
             <View style={styles.copy}>
               <Text style={styles.author}>{post.author.name}</Text>
-              <Text style={styles.caption} numberOfLines={2}>
+              <Text
+                style={[
+                  styles.caption,
+                  !post.image && styles.textPost,
+                  captionDirection(post.caption),
+                ]}
+                numberOfLines={2}
+              >
                 {post.caption}
               </Text>
             </View>
@@ -35,7 +45,11 @@ export default function SavedPostsScreen() {
           </Pressable>
         ))}
         {loading ? (
-          <Text style={styles.emptyText}>Loading saved posts…</Text>
+          saved.length ? (
+            <Loader />
+          ) : (
+            <RowsSkeleton square />
+          )
         ) : error || cursor ? (
           <Pressable
             accessibilityRole="button"
@@ -55,6 +69,7 @@ export default function SavedPostsScreen() {
   );
 }
 const useStyles = createThemedStyles((colors) => ({
+  textPost: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   safe: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: 18, gap: 10 },
   item: {

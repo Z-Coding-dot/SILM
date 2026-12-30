@@ -1,3 +1,4 @@
+import { FieldMessage } from '../../src/components/auth/fields';
 import { useIdentity } from '../../src/services/api/identity';
 import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -12,7 +13,7 @@ export default function AuthWelcomeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const setGuest = useSocialStore((state) => state.setGuest);
-  const { notice, busy, open } = useIdentity();
+  const { notice, busy, open, errors, clear, reset } = useIdentity();
   const [signup, setSignup] = useState(false);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -50,7 +51,13 @@ export default function AuthWelcomeScreen() {
           <FontAwesome5 name="apple" size={19} color={colors.ink} />
           <Text style={styles.providerText}>Continue with Apple</Text>
         </Pressable>
-        <Text style={styles.notice} onPress={() => setSignup(!signup)}>
+        <Text
+          style={styles.notice}
+          onPress={() => {
+            reset();
+            setSignup(!signup);
+          }}
+        >
           {signup ? 'Use an existing account' : 'Create with a provider'}
         </Text>
         {signup && (
@@ -61,8 +68,12 @@ export default function AuthWelcomeScreen() {
               accessibilityLabel="Provider profile name"
               value={name}
               maxLength={40}
-              onChangeText={setName}
+              onChangeText={(value) => {
+                clear('name');
+                setName(value);
+              }}
             />
+            <FieldMessage message={errors.name} />
             <TextInput
               style={[styles.provider, { color: colors.ink, padding: 12 }]}
               placeholder="Username"
@@ -70,8 +81,12 @@ export default function AuthWelcomeScreen() {
               value={username}
               maxLength={20}
               autoCapitalize="none"
-              onChangeText={setUsername}
+              onChangeText={(value) => {
+                clear('username');
+                setUsername(value);
+              }}
             />
+            <FieldMessage message={errors.username} />
             <Text style={styles.notice} onPress={() => router.push('/terms')}>
               Read terms
             </Text>
@@ -79,10 +94,14 @@ export default function AuthWelcomeScreen() {
               accessibilityRole="checkbox"
               accessibilityState={{ checked: accepted }}
               style={styles.providerText}
-              onPress={() => accept(!accepted)}
+              onPress={() => {
+                clear('accepted');
+                accept(!accepted);
+              }}
             >
               {accepted ? '☑' : '☐'} I accept the terms
             </Text>
+            <FieldMessage message={errors.accepted} />
           </View>
         )}
         {notice ? (

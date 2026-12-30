@@ -1,3 +1,7 @@
+import { captionDirection } from '../../src/localization/captionDirection';
+import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
+import { Loader } from '../../src/components/ui/Loader';
+import { GridSkeleton, RowsSkeleton } from '../../src/components/ui/Skeleton';
 import { useCallback, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -31,7 +35,7 @@ export default function UserProfileScreen() {
       can_view: boolean;
     };
   };
-  const [profile, setProfile] = useState<Profile>();
+  const [profile, setProfile] = useState<Profile | undefined>(() => readScreen<Profile>(path));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<'none' | 'confirm' | 'sent'>('none');
@@ -59,9 +63,18 @@ export default function UserProfileScreen() {
       const controller = new AbortController();
       setError('');
       if (version) setMenu(false);
+      const cached = readScreen<Profile>(path);
+      if (cached) {
+        setProfile(cached);
+        return;
+      }
+      const started = screenRevision();
       request<Profile>(path, { signal: controller.signal })
         .then((value) => {
-          if (!controller.signal.aborted) setProfile(value);
+          if (!controller.signal.aborted) {
+            setProfile(value);
+            saveScreen(path, value, started);
+          }
         })
         .catch(() => {
           if (!controller.signal.aborted) {
@@ -83,9 +96,16 @@ export default function UserProfileScreen() {
         >
           Back
         </Text>
-        <Text style={styles.emptyText} onPress={() => reload((x) => x + 1)}>
-          {error || 'Loading profile…'}
-        </Text>
+        {error ? (
+          <Text style={styles.emptyText} onPress={() => reload((x) => x + 1)}>
+            {error}
+          </Text>
+        ) : (
+          <View style={{ padding: 17 }}>
+            <RowsSkeleton count={1} />
+            <GridSkeleton />
+          </View>
+        )}
       </SafeAreaView>
     );
   const { data: person, meta } = profile;
@@ -239,7 +259,12 @@ export default function UserProfileScreen() {
                   style={styles.tileImage as ImageStyle}
                 />
               ) : (
-                <Text style={styles.bio}>{post.caption}</Text>
+                <Text
+                  style={[styles.textPost, { padding: 10 }, captionDirection(post.caption)]}
+                  numberOfLines={4}
+                >
+                  {post.caption}
+                </Text>
               )}
             </Pressable>
           ))}
@@ -251,7 +276,11 @@ export default function UserProfileScreen() {
             {feed.error} Retry
           </Text>
         ) : feed.loading ? (
-          <Text style={styles.emptyText}>Loading posts…</Text>
+          posts.length ? (
+            <Loader />
+          ) : (
+            <GridSkeleton />
+          )
         ) : feed.cursor ? (
           <Text onPress={feed.more} style={styles.emptyText}>
             More posts
@@ -271,6 +300,7 @@ export default function UserProfileScreen() {
 }
 
 const useStyles = createThemedStyles((colors) => ({
+  textPost: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   safe: { flex: 1, backgroundColor: colors.canvas },
   header: {
     height: 51,

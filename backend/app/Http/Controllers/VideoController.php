@@ -11,7 +11,8 @@ class VideoController extends Controller
 {
     public function store(Request $request)
     {
-        $data = $request->validate(['file' => 'required|file|max:153600|extensions:mp4,mov,m4v|mimetypes:video/mp4,video/quicktime,video/x-m4v', 'purpose' => 'required|in:reel,story_video']);
+        $maxKb = $request->input('purpose') === 'reel' ? 524288 : 153600;
+        $data = $request->validate(['file' => 'required|file|max:'.$maxKb.'|extensions:mp4,mov,m4v|mimetypes:video/mp4,video/quicktime,video/x-m4v', 'purpose' => 'required|in:reel,story_video']);
         $key = $data['file']->store('incoming', ['disk' => 's3', 'visibility' => 'private']);
         abort_unless($key, 503, 'Upload unavailable.');
         try {

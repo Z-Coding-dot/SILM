@@ -21,14 +21,19 @@ export function useReelActions(
   const path = '/reels/' + reel.id;
   const page = usePages<CommentRow>(path + '/comments', sheetOpen);
   const [error, setError] = useState('');
+  const [posting, setPosting] = useState('');
+  const [commentError, setCommentError] = useState('');
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState<CommentRow | null>(null);
+  const commentLock = useRef(false);
   const busy = useRef(false);
   const retry = useRef({ key: '', id: '' });
-  async function run(send: () => Promise<void>) {
-    if (busy.current) return;
-    busy.current = true;
-    setError('');
+  async function run(send: () => Promise<void>, fail = setError, preview = '') {
+    const guard = preview ? commentLock : busy;
+    if (guard.current) return;
+    guard.current = true;
+    if (preview) setPosting(preview);
+    fail('');
     try {
       if (!(await tokenStore.read())) {
         router.push('/(auth)/sign-in');
@@ -36,12 +41,13 @@ export function useReelActions(
       }
       await send();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to save. Please retry.');
+      fail(e instanceof Error ? e.message : 'Unable to save. Please retry.');
     } finally {
-      busy.current = false;
+      if (preview) setPosting('');
+      guard.current = false;
     }
   }
-  function act(action: string, value?: string) {
+  function act(action: string, value?: string, onLiked?: () => void) {
     return run(async () => {
       if (['like', 'bookmark', 'repost'].includes(action)) {
         const active =
@@ -50,6 +56,7 @@ export function useReelActions(
           path + '/' + action,
           { method: active ? 'DELETE' : 'PUT' },
         );
+        if (action === 'like' && data.active) onLiked?.();
         update(
           action === 'like'
             ? { likes: data.count, liked: data.active }
@@ -100,21 +107,25 @@ export function useReelActions(
     });
   }
   const submit = () =>
-    run(async () => {
-      const body = draft.trim();
-      if (!body) return;
-      const key = JSON.stringify([reel.id, body, reply?.id]);
-      if (retry.current.key !== key) retry.current = { key, id: randomUUID() };
-      const { data } = await request<{ data: CommentRow }>(path + '/comments', {
-        method: 'POST',
-        body: { body, parent_id: reply?.id, client_id: retry.current.id },
-      });
-      page.setRows((rows) => [data, ...rows.filter((x) => x.id !== data.id)]);
-      update({ comments: reel.comments + 1 });
-      retry.current.key = '';
-      setReply(null);
-      setDraft('');
-    });
+    run(
+      async () => {
+        const body = draft.trim();
+        if (!body) return;
+        const key = JSON.stringify([reel.id, body, reply?.id]);
+        if (retry.current.key !== key) retry.current = { key, id: randomUUID() };
+        const { data } = await request<{ data: CommentRow }>(path + '/comments', {
+          method: 'POST',
+          body: { body, parent_id: reply?.id, client_id: retry.current.id },
+        });
+        page.setRows((rows) => [data, ...rows.filter((x) => x.id !== data.id)]);
+        update({ comments: reel.comments + 1 });
+        retry.current.key = '';
+        setReply(null);
+        setDraft('');
+      },
+      setCommentError,
+      draft.trim(),
+    );
   const heart = (comment: CommentRow) =>
     run(async () => {
       const { data } = await request<{ data: CommentRow }>(
@@ -123,5 +134,18 @@ export function useReelActions(
       );
       page.setRows((rows) => rows.map((x) => (x.id === data.id ? data : x)));
     });
-  return { page, error, draft, setDraft, reply, setReply, act, heart, submit };
+  return {
+    page,
+    error,
+    posting,
+    commentError,
+    setCommentError,
+    draft,
+    setDraft,
+    reply,
+    setReply,
+    act,
+    heart,
+    submit,
+  };
 }

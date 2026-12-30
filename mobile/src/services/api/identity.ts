@@ -1,3 +1,4 @@
+import { useFieldErrors, profileErrors } from '../../components/auth/fields';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { router } from 'expo-router';
@@ -13,19 +14,23 @@ type Signup = { name: string; username: string; accepted: boolean };
 export function useIdentity(link = false) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const { validate, clear, errors, server } = useFieldErrors();
   const lock = useRef(false);
   async function open(provider: Provider, signup?: Signup) {
     if (lock.current) return;
     const label = provider === 'apple' ? 'Apple' : 'Google';
+    setNotice('');
     if (
-      signup &&
-      (!signup.accepted ||
-        signup.name.trim().length < 2 ||
-        !/^[a-zA-Z0-9._]{3,20}$/.test(signup.username))
-    ) {
-      setNotice('Enter a name and a 3–20 character username, then accept the terms.');
+      !validate(
+        signup
+          ? {
+              ...profileErrors(signup.name, signup.username),
+              accepted: signup.accepted ? undefined : 'Please accept the terms.',
+            }
+          : {},
+      )
+    )
       return;
-    }
     lock.current = true;
     setBusy(true);
     setNotice('Opening ' + label + '…');
@@ -70,6 +75,11 @@ export function useIdentity(link = false) {
       activateAccount(result.data.user);
       router.replace('/(tabs)');
     } catch (e) {
+      if (signup && e instanceof ApiError && e.status === 422) {
+        setNotice('');
+        server(e, ['name', 'username', 'accepted']);
+        return;
+      }
       setNotice(
         e instanceof ApiError && e.status === 503
           ? label + ' sign-in is unavailable. Please continue with email.'
@@ -84,5 +94,15 @@ export function useIdentity(link = false) {
       setBusy(false);
     }
   }
-  return { open, busy, notice };
+  return {
+    open,
+    busy,
+    notice: notice || errors.form,
+    errors,
+    clear,
+    reset: () => {
+      validate({});
+      setNotice('');
+    },
+  };
 }

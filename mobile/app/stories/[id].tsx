@@ -1,3 +1,15 @@
+import { TextStory } from '../../src/components/TextStory';
+import {
+  readScreen,
+  saveScreen,
+  screenRevision,
+  forgetScreen,
+} from '../../src/services/api/screenCache';
+import { relativeTime } from '../../src/localization/time';
+import { SendingPreview } from '../../src/components/ui/SendingPreview';
+import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
+import { captionDirection } from '../../src/localization/captionDirection';
+import { Loader } from '../../src/components/ui/Loader';
 import { request } from '../../src/services/api/client';
 import type { StoryRow } from '../../src/services/api/home.api';
 import { tokenStore } from '../../src/services/api/token';
@@ -13,7 +25,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  TextInput,
   Pressable,
   StyleSheet,
   Text,
@@ -68,26 +79,34 @@ export default function StoryViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return <Story key={id} id={id} />;
 }
+function cachedStory(base: string) {
+  const row = readScreen<StoryRow>(base);
+  return row && Date.parse(row.expires_at) > Date.now() ? row : undefined;
+}
 function Story({ id }: { id: string }) {
   const [currentId, setCurrentId] = useState(id);
   const focused = useIsFocused();
   const stories = useSocialStore((state) => state.stories);
-  const [loaded, setLoaded] = useState<StoryRow>();
+  const base = '/stories/' + encodeURIComponent(currentId);
+  const [loaded, setLoaded] = useState<StoryRow | undefined>(() => cachedStory(base));
   const [attempt, retry] = useState(0);
   const [error, setError] = useState('');
+  const [replyError, setReplyError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState('');
   const pending = useRef({ key: '', uuid: '' });
   const signed = useSocialStore((s) => s.isAuthenticated);
-  const base = '/stories/' + encodeURIComponent(currentId);
   useEffect(() => {
     if (!focused) return;
     const controller = new AbortController();
+    if (cachedStory(base)) return;
+    const started = screenRevision();
     request<{ data: StoryRow }>(base, { signal: controller.signal })
       .then(({ data }) => {
         if (!controller.signal.aborted) {
+          saveScreen(base, data, started);
           setLoaded(data);
           setError('');
           setReady(false);
@@ -104,6 +123,8 @@ function Story({ id }: { id: string }) {
   );
   const story = loaded?.id === currentId ? loaded : undefined;
   const storyId = story?.id;
+  const textOnly = !!story && !story.image && !story.video;
+  const playable = ready || textOnly;
   const nextImage = stories[index + 1]?.image;
   useEffect(() => {
     if (nextImage && /^https?:/.test(nextImage))
@@ -123,6 +144,7 @@ function Story({ id }: { id: string }) {
     }
     lock.current = true;
     setBusy(true);
+    setReplyError('');
     setError('');
     setNotice('');
     try {
@@ -149,7 +171,9 @@ function Story({ id }: { id: string }) {
         setLoaded((old) => (old?.id === data.id ? { ...old, liked: data.liked } : old));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Please try again.');
+      (action === 'reply' ? setReplyError : setError)(
+        e instanceof Error ? e.message : 'Please try again.',
+      );
     } finally {
       lock.current = false;
       setBusy(false);
@@ -160,11 +184,12 @@ function Story({ id }: { id: string }) {
     setError('');
     setReady(false);
     setLoaded(undefined);
+    forgetScreen(base);
     retry((n) => n + 1);
   };
   const failed = useCallback(() => setError('Media unavailable. Try again.'), []);
   useEffect(() => {
-    if (!ready || !storyId || !focused) return;
+    if (!playable || !storyId || !focused) return;
     const controller = new AbortController();
     void tokenStore
       .read()
@@ -176,7 +201,7 @@ function Story({ id }: { id: string }) {
         if (!controller.signal.aborted) setError('View could not be saved. Try again.');
       });
     return () => controller.abort();
-  }, [ready, storyId, focused, base]);
+  }, [playable, storyId, focused, base]);
   useEffect(() => {
     if (!story?.expires_at) return;
     const timer = setTimeout(close, Math.max(0, Date.parse(story.expires_at) - Date.now()));
@@ -202,7 +227,7 @@ function Story({ id }: { id: string }) {
       setConfirm(false);
       if (next.id !== currentId) {
         setReady(false);
-        setLoaded(undefined);
+        setLoaded(cachedStory('/stories/' + encodeURIComponent(next.id)));
       } else setRestart((n) => n + 1);
       setCurrentId(next.id);
     },
@@ -216,9 +241,9 @@ function Story({ id }: { id: string }) {
     progress.set(0);
   }, [storyId, progress, restart]);
   const paused = replying || !focused || busy || confirm || !!error;
-  const durationMs = story?.duration_ms || 6500;
+  const durationMs = story?.duration_ms || (textOnly ? 10000 : 6500);
   useEffect(() => {
-    if (!storyId || paused || !ready) return;
+    if (!storyId || paused || !playable) return;
     const duration = Math.max(0, durationMs * (1 - progress.get()));
     progress.set(
       withTiming(1, { duration, easing: Easing.linear, reduceMotion: ReduceMotion.Never }),
@@ -228,18 +253,22 @@ function Story({ id }: { id: string }) {
       clearTimeout(timer);
       cancelAnimation(progress);
     };
-  }, [storyId, advance, progress, paused, ready, restart, durationMs]);
+  }, [storyId, advance, progress, paused, playable, restart, durationMs]);
   const pan = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(!paused)
+        .enabled(focused && !replying && !busy && !confirm)
         .runOnJS(true)
         .onEnd((event) => {
-          if (event.translationX < -65) advance();
+          if (
+            Math.abs(event.translationY) > 90 &&
+            Math.abs(event.translationY) > Math.abs(event.translationX)
+          )
+            close();
+          else if (event.translationX < -65) advance();
           else if (event.translationX > 65) retreat();
-          else if (event.translationY > 105) close();
         }),
-    [advance, retreat, paused],
+    [advance, retreat, focused, replying, busy, confirm],
   );
   if (!story)
     return (
@@ -248,16 +277,18 @@ function Story({ id }: { id: string }) {
           <Feather name="x" color="white" size={20} />
         </Pressable>
         <Pressable disabled={!error} onPress={reset}>
-          <Text style={styles.user}>{error || 'Loading story…'}</Text>
+          {error ? <Text style={styles.user}>{error}</Text> : <Loader light />}
         </Pressable>
       </SafeAreaView>
     );
 
   return (
     <GestureDetector gesture={pan}>
-      <View style={styles.root}>
+      <View style={styles.root} onAccessibilityEscape={close}>
         <StatusBar style="light" />
-        {story.video ? (
+        {textOnly ? (
+          <TextStory text={story.caption ?? ''} />
+        ) : story.video ? (
           <StoryVideo
             uri={story.video}
             paused={paused}
@@ -275,7 +306,7 @@ function Story({ id }: { id: string }) {
             style={StyleSheet.absoluteFill}
           />
         )}
-        <View style={styles.dim} />
+        {!textOnly && <View style={styles.dim} />}
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -297,15 +328,15 @@ function Story({ id }: { id: string }) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.user}>{story.author.name}</Text>
                 <Text style={styles.when}>
-                  {[new Date(story.created_at).toLocaleString(), story.place]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {[relativeTime(story.created_at), story.place].filter(Boolean).join(' · ')}
                 </Text>
               </View>
 
-              <Pressable accessibilityLabel="Close story" onPress={close} style={styles.close}>
-                <Feather name="x" size={20} color="#FFFFFF" />
-              </Pressable>
+              {!story.image && (
+                <Pressable accessibilityLabel="Close story" onPress={close} style={styles.close}>
+                  <Feather name="x" size={20} color="#FFFFFF" />
+                </Pressable>
+              )}
             </View>
             {replying || busy || confirm || !!error ? (
               <Pressable
@@ -344,7 +375,12 @@ function Story({ id }: { id: string }) {
                   </Pressable>
                 </View>
               )}
-              <Text style={styles.caption}>{story.caption}</Text>
+              {!textOnly && (
+                <Text style={[styles.caption, captionDirection(story.caption)]}>
+                  {story.caption}
+                </Text>
+              )}
+              {busy && replying && <SendingPreview body={draft} />}
               <View style={styles.actions}>
                 {story.owned ? (
                   <Pressable
@@ -356,23 +392,25 @@ function Story({ id }: { id: string }) {
                   </Pressable>
                 ) : replying ? (
                   <View style={styles.reply}>
-                    <TextInput
+                    <GrowingTextInput
+                      minHeight={38}
+                      maxHeight={118}
                       autoFocus
                       editable={!busy}
                       maxLength={1000}
                       accessibilityLabel="Story reply"
-                      value={draft}
-                      onChangeText={setDraft}
+                      value={busy ? '' : draft}
+                      onChangeText={(value) => {
+                        setReplyError('');
+                        setDraft(value);
+                      }}
                       placeholder="Write a reply"
                       placeholderTextColor="#ddd"
                       style={styles.replyText}
-                      returnKeyType="send"
-                      submitBehavior="submit"
-                      onSubmitEditing={submit}
                     />
                     <Pressable
                       accessibilityLabel="Send reply"
-                      disabled={!draft.trim()}
+                      disabled={busy || !draft.trim()}
                       onPress={submit}
                       style={styles.close}
                     >
@@ -406,6 +444,11 @@ function Story({ id }: { id: string }) {
                   />
                 </Pressable>
               </View>
+              {replying && !!replyError && (
+                <Text accessibilityRole="alert" style={styles.user}>
+                  {replyError}
+                </Text>
+              )}
             </View>
           </SafeAreaView>
         </KeyboardAvoidingView>
@@ -441,14 +484,14 @@ const styles = StyleSheet.create({
   reply: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
-    height: 45,
+    minHeight: 45,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.68)',
     borderRadius: 23,
-    paddingHorizontal: 13,
+    paddingRight: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  replyText: { color: '#FFFFFF', fontSize: 14, flex: 1 },
+  replyText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, paddingVertical: 9, flex: 1 },
 });

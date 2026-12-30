@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SILM - Run on phone",
+      "type": "process",
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/phone.cjs"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "SILM - Watch local verification codes",
+      "type": "process",
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/phone.cjs", "codes"],
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    }
+  ]
+}

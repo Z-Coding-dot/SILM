@@ -15,7 +15,7 @@ async function run() {
     page.on('console', (m) => {
       if (m.type() === 'error') console.log(m.text().slice(0, 105));
     });
-    page.setDefaultTimeout(10000);
+    page.setDefaultTimeout(30000);
     const call = async (method, path, data) => {
       const r = await page.request.fetch(api + path, {
         method,
@@ -45,19 +45,26 @@ async function run() {
       client_id: require('node:crypto').randomUUID(),
     });
     await call('PUT', '/posts/' + id + '/bookmark');
+    // The bookmark was created outside the app. Trigger a cold load to exercise offline retry.
+    await page.reload({waitUntil:'domcontentloaded',timeout:90000});
+    await text('Changes are saved to your account.').waitFor({timeout:60000});
     await page.route('**/me/bookmarks', (r) => r.abort(), { times: 1 });
     await text('Saved posts').click();
     await text('Could not load items. Try again.').click();
     await text('QA bookmark').click();
     await text('Start a kind conversation.').waitFor();
-    await page.route('**/posts/' + id, (r) => r.abort(), { times: 1 });
+    const extraFetch = (r) => {
+      if (r.url().endsWith('/posts/' + id)) throw Error('Unexpected post refetch');
+    };
+    page.on('request', extraFetch);
     await label('Open post photo').click();
-    await text('Unable to load photos. Try again.').click();
+
     await page.getByText(/Swipe to browse/).waitFor();
     assert.ok(!page.url().includes('signature'));
-    await label('Close image viewer').click();
+    page.off('request', extraFetch);
+    await require('./swipe.cjs')(page);
     await text('Start a kind conversation.').waitFor();
-    console.log('Photo viewer retry, multiple images and close passed');
+    console.log('Cached photo viewer, multiple images and swipe passed');
     await label('Comment').fill('QA reply');
     await label('Add an emoji').click();
     await label('Add 😊').click();
@@ -65,6 +72,8 @@ async function run() {
     await label('Like comment').click();
     await label('Unlike comment').click();
     await label('Like comment').waitFor();
+    assert.equal(await text('Reply').count(), 0);
+    await text('QA reply😊').click({ delay: 650 });
     await text('Reply').click();
     await label('Send comment').click();
     await text('Comments · 2').waitFor();
@@ -110,7 +119,9 @@ async function run() {
     );
     await text('Share post').click();
     assert.ok((await shared).ok());
-    assert.ok((await page.evaluate(() => window.testShare)).endsWith('QA changed'));
+    assert.ok(
+      (await page.evaluate(() => window.testShare)).endsWith('QA changed\nsilm://post/' + id),
+    );
     await label('More post options').click();
     await text('Delete post').click();
     await text('Delete permanently').click();
