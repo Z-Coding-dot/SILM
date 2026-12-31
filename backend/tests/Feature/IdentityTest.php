@@ -26,7 +26,7 @@ class IdentityTest extends TestCase
             $params = ['code' => 'provider-code', 'state' => $params['state'], 'nonce' => $params['nonce']];
             $response = $this->call($provider === 'apple' ? 'POST' : 'GET', $path.'/callback', $params)->assertStatus(303);
             $redirect = $response->headers->get('Location');
-            $this->assertStringStartsWith('silm://identity?ticket=', $redirect);
+            $this->assertStringStartsWith('karaktar://identity?ticket=', $redirect);
             parse_str(parse_url($redirect, PHP_URL_QUERY), $result);
 
             return [$params['nonce'], ['ticket' => $result['ticket'], 'proof' => $flow['proof']]];

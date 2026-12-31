@@ -1,10 +1,10 @@
-# PROJECT: SILM — Complete Rebranding, Frontend Improvement & Functionality Audit
+# PROJECT: Karaktar — Complete Rebranding, Frontend Improvement & Functionality Audit
 
 Act as a senior React Native engineer, mobile UI/UX designer, frontend architect, animation specialist, and QA engineer.
 
-Your task is to review, improve, and complete the existing SILM mobile application.
+Your task is to review, improve, and complete the existing Karaktar mobile application.
 
-SILM is a premium social networking application focused on the Uzbek community in Afghanistan.
+Karaktar is a premium social networking application focused on the Uzbek community in Afghanistan.
 
 **This is an existing application that is already substantially developed. Your job is NOT to rebuild it from scratch.**
 
@@ -16,7 +16,7 @@ The application must feel like a professionally developed social networking prod
 
 # 1. PROJECT IDENTITY AND BRANDING
 
-Application name: SILM
+Application name: Karaktar
 
 Arabic/Uzbek-script brand name: سلم
 
@@ -48,8 +48,8 @@ Perform a complete branding audit throughout the project.
 
 Requirements:
 
-1. Replace all remaining Koprik references with SILM where appropriate.
-2. Replace all obsolete logos with the new supplied SILM logo.
+1. Replace all remaining Koprik references with Karaktar where appropriate.
+2. Replace all obsolete logos with the new supplied Karaktar logo.
 3. Update the application icon.
 4. Update splash screen assets.
 5. Update authentication branding.
@@ -143,11 +143,11 @@ Keep the codebase maintainable and ready for future backend integration.
 
 Improve the startup experience.
 
-When SILM launches, show a polished brand introduction:
+When Karaktar launches, show a polished brand introduction:
 
 1. Display the supplied S logo.
 2. Introduce it with a subtle scaling and opacity animation.
-3. Reveal the SILM name.
+3. Reveal the Karaktar name.
 4. Display the tagline: A World at Peace, People Connected.
 5. Transition smoothly into the appropriate application screen.
 
@@ -173,8 +173,8 @@ The first authentication screen should feel premium, welcoming, and simple.
 
 Include:
 
-- SILM logo.
-- SILM brand name.
+- Karaktar logo.
+- Karaktar brand name.
 - Tagline.
 - A short introduction.
 - Continue with Google.
@@ -377,7 +377,7 @@ Adapt or hide it appropriately in full-screen experiences such as Reels and Stor
 
 ### Remove unwanted dot
 
-There is a small dot appearing beside the SILM text in the navigation/header.
+There is a small dot appearing beside the Karaktar text in the navigation/header.
 
 **Remove this dot completely.**
 
@@ -511,7 +511,7 @@ Use Gesture Handler and appropriate native animation techniques.
 
 # 10. REELS — COMPLETE FEATURE REVIEW
 
-Reels is a major part of SILM.
+Reels is a major part of Karaktar.
 
 Review and improve the existing Reels implementation rather than rebuilding it unnecessarily.
 
@@ -706,7 +706,7 @@ Verify:
 - System Theme.
 - Language.
 - Saved Posts.
-- About SILM.
+- About Karaktar.
 - Terms and Conditions.
 - Privacy Policy.
 - Help and Support.
@@ -748,7 +748,7 @@ Every visible setting must open or perform its intended action.
 
 Review the entire application for visual consistency.
 
-Use the supplied SILM branding as the foundation.
+Use the supplied Karaktar branding as the foundation.
 
 The design should feel:
 
@@ -941,12 +941,12 @@ PHASE 1 — Existing project inspection
 - Record important bugs.
 
 PHASE 2 — Rebranding
-- Replace Koprik with SILM.
+- Replace Koprik with Karaktar.
 - Replace logos and icons.
 - Fix logo transparency.
 - Update splash screen.
 - Update colors.
-- Remove the small dot beside SILM.
+- Remove the small dot beside Karaktar.
 - Update metadata.
 
 PHASE 3 — Startup and authentication
@@ -1008,7 +1008,7 @@ Do not stop after producing an audit report. Implement the fixes.
 
 The task is complete only when:
 
-1. All obsolete Koprik branding has been replaced with SILM.
+1. All obsolete Koprik branding has been replaced with Karaktar.
 2. The supplied S logo is used correctly.
 3. The logo has no unwanted white background.
 4. The tagline is correct.
@@ -1017,7 +1017,7 @@ The task is complete only when:
 7. Google and Apple entry points work honestly.
 8. The bottom tab animation is smooth.
 9. Tab bar spacing is appropriate.
-10. The small dot beside SILM is removed.
+10. The small dot beside Karaktar is removed.
 11. The header and bottom bar hide/show appropriately during scrolling.
 12. Comments input remains visible above the keyboard.
 13. Post images open in a full-screen viewer.
@@ -1062,7 +1062,7 @@ Do not claim completion for features that were not implemented or tested.
 
 **Final instruction:**
 
-Start by inspecting the existing SILM workspace.
+Start by inspecting the existing Karaktar workspace.
 
 Do not rebuild the project from scratch.
 
@@ -1072,4 +1072,4 @@ Do not blindly overwrite existing components.
 
 Work systematically, implement actual fixes, test the result, and prioritize functional correctness over merely making the interface look finished.
 
-SILM — A World at Peace, People Connected.
+Karaktar — A World at Peace, People Connected.

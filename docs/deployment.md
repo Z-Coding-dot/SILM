@@ -62,7 +62,7 @@ Create a dedicated PostgreSQL database and role with schema privileges. Fill DB_
     php artisan queue:work redis
     php artisan reverb:start
 
-Each long-running command needs its own process. Filament is at /admin. Do not grant admin through registration. Use comma-separated GOOGLE_CLIENT_IDS and APPLE_CLIENT_IDS only for applications controlled by SILM. Blank lists disable the provider. No paid enrollment was initiated. OAuth apps, Apple capability and platform callbacks still need provider configuration.
+Each long-running command needs its own process. Filament is at /admin. Do not grant admin through registration. Use comma-separated GOOGLE_CLIENT_IDS and APPLE_CLIENT_IDS only for applications controlled by Karaktar. Blank lists disable the provider. No paid enrollment was initiated. OAuth apps, Apple capability and platform callbacks still need provider configuration.
 
 For QA create a dedicated qa schema owned by the test role in silm_test and set DB_SCHEMA=qa. Use a separate .env.testing with APP_ENV=testing and DB_DATABASE=silm_test. Generate an independent key, configure PostgreSQL and ensure OpenSSL has a valid openssl.cnf. Do not point tests at a live database.
 
@@ -76,7 +76,7 @@ Before deployment complete the inventory, test restore and rollback, configure s
 
 ## Worker and test requirements
 
-Install FFmpeg with ffprobe, libx264, WebP and AAC support. Set FFMPEG_BIN and FFPROBE_BIN if outside PATH. Set upload_max_filesize to 512M and post_max_size to 520M. Allow the same request size at the proxy and enough time for slow uploads. Run the video worker under an isolated low-privilege account with CPU, memory and disk quotas. Set REDIS_QUEUE_RETRY_AFTER above the worker timeout and supervise separate workers.
+Install FFmpeg with ffprobe, libx264, WebP and AAC support. Set FFMPEG_BIN and FFPROBE_BIN if outside PATH. Set upload_max_filesize to 512M and post_max_size to 520M. Allow the same request size at the proxy and enough time for slow uploads. The reel fallback needs at least 1 MiB per request. Keep requests for each upload on one server or share private staging storage with file locking. Run the Laravel scheduler to purge unfinished parts older than a day. Run the video worker under an isolated low-privilege account with CPU, memory and disk quotas. Set REDIS_QUEUE_RETRY_AFTER above the worker timeout and supervise separate workers.
 
     php artisan queue:work redis --queue=video --timeout=600 --tries=2
     php artisan queue:work redis --queue=default
@@ -89,7 +89,7 @@ For browser tests serve Laravel from backend using `php -S 127.0.0.1:18118 -t pu
 
 ## Identity providers
 
-Use an HTTPS APP_URL. Register the backend callback URLs exactly, including /api/v1/auth/google/callback and /api/v1/auth/apple/callback. Configure GOOGLE_WEB_ID and GOOGLE_WEB_SECRET for a Google web client. Set APPLE_SERVICE_ID and APPLE_CLIENT_SECRET to the Apple Services ID and its current signed client secret. Rotate it before expiry. Include those IDs in GOOGLE_CLIENT_IDS and APPLE_CLIENT_IDS respectively. Only list app audiences you control. Keep all secrets in server configuration. The provider flow returns to silm://identity on installed builds with the silm scheme. Expo Go cannot claim that scheme. For web, set IDENTITY_WEB_RETURN to the exact HTTPS mobile web origin with a trailing slash. Never include query parameters. Use the same shared cache across API processes.
+Use an HTTPS APP_URL. Register the backend callback URLs exactly, including /api/v1/auth/google/callback and /api/v1/auth/apple/callback. Configure GOOGLE_WEB_ID and GOOGLE_WEB_SECRET for a Google web client. Set APPLE_SERVICE_ID and APPLE_CLIENT_SECRET to the Apple Services ID and its current signed client secret. Rotate it before expiry. Include those IDs in GOOGLE_CLIENT_IDS and APPLE_CLIENT_IDS respectively. Only list app audiences you control. Keep all secrets in server configuration. The provider flow returns to karaktar://identity on installed builds with the karaktar scheme. Expo Go cannot claim that scheme. For web, set IDENTITY_WEB_RETURN to the exact HTTPS mobile web origin with a trailing slash. Never include query parameters. Use the same shared cache across API processes.
 
 See [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) and [Apple authorization](https://developer.apple.com/documentation/signinwithapplerestapi/request-an-authorization-to-the-sign-in-with-apple-server.). The local suite uses generated keys and simulated provider responses. No live accounts were linked.
 
@@ -97,7 +97,7 @@ See [Google OpenID Connect](https://developers.google.com/identity/openid-connec
 
 Run these from backend using the dedicated QA schema with PHP 8.4, FFmpeg and Node on PATH. Ensure storage/framework/testing exists. Stop browser test runs before the database suite. The route ledger only records method, route template, response status and test name.
 
-    $env:SILM_ROUTE_AUDIT='1'
+    $env:KARAKTAR_ROUTE_AUDIT='1'
     [IO.File]::WriteAllText((Join-Path $pwd 'storage/framework/testing/routes.ndjson'),'')
     php artisan route:list --path=api/v1 --json | Set-Content -Encoding utf8 storage/framework/testing/api-list.json
     php artisan test
@@ -115,7 +115,7 @@ For browser testing start the loopback API from backend in a separate PowerShell
 
 The message presence check needs the file cache so the two test accounts can see each other. With Metro on port 18117, run `node tests/revisit.cjs` from mobile for the simulated navigation and draft checks.
 
-Configure unique QA Reverb credentials on loopback port 18121 and allow localhost origins. Set SILM_BROWSER_REVERB=true in the isolated testing environment and run php artisan reverb:start --env=testing --host=127.0.0.1 --port=18121. With Metro on 18117 use php tests/entry-browser.php followed by one of --login, --verify, --settings, --privacy, --profile, --saved, --options, --home, --create, --stories, --reels, --activity, --people or --messages. Run sequentially. The fixtures depend on an otherwise empty QA schema. Use --providers for browser-only provider simulations. For --verify and --verify --signup configure the isolated API process with MAIL_MAILER=smtp, MAIL_HOST=127.0.0.1, MAIL_PORT=18119 and no real mail credentials. The verification test provides its own local mailbox. Also run --detail, --pages, --retry and --clips. Run without a flag for startup and with --verify --signup for registration.
+Configure unique QA Reverb credentials on loopback port 18121 and allow localhost origins. Set KARAKTAR_BROWSER_REVERB=true in the isolated testing environment and run php artisan reverb:start --env=testing --host=127.0.0.1 --port=18121. With Metro on 18117 use php tests/entry-browser.php followed by one of --login, --verify, --settings, --privacy, --profile, --saved, --options, --home, --create, --stories, --reels, --activity, --people or --messages. Run sequentially. The fixtures depend on an otherwise empty QA schema. Use --providers for browser-only provider simulations. For --verify and --verify --signup configure the isolated API process with MAIL_MAILER=smtp, MAIL_HOST=127.0.0.1, MAIL_PORT=18119 and no real mail credentials. The verification test provides its own local mailbox. Also run --detail, --pages, --retry and --clips. Run without a flag for startup and with --verify --signup for registration.
 
 After an interrupted fixture run, preserve the prior schema. Use a fresh test schema named qa or qa_YYYYMMDD in silm_test. Set DB_SCHEMA in the ignored backend/.env.testing, run php artisan migrate --env=testing, then restart any long-lived QA processes. Both the browser server and the fixture runner reject other schema names. The runner additionally checks the resolved PostgreSQL schema. The development database stays on port 5432. Never copy QA credentials into the mobile app.
 

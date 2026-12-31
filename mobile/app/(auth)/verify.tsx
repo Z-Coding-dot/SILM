@@ -189,7 +189,7 @@ export default function VerifyScreen() {
               <>
                 <Text style={styles.note}>
                   {__DEV__ && process.env.EXPO_PUBLIC_LOCAL_MAIL === 'log'
-                    ? 'Local development: check the SILM verification code in the computer’s Laravel log. Codes expire in 10 minutes.'
+                    ? 'Local development: check the Karaktar verification code in the computer’s Laravel log. Codes expire in 10 minutes.'
                     : note}
                 </Text>
                 <Text style={styles.resend}>

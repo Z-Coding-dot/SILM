@@ -9,7 +9,7 @@ async function run() {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion });
       page.on('pageerror', (e) => console.error(e.message.slice(0, 150)));
       await page.addInitScript(() => sessionStorage.setItem('silm.session.v1', 'qa'));
-      const captions = ['🌿 ۱۴۰۵ سلام دنیا!', 'مرحبا بكم في SILM', 'Hello کابل'];
+      const captions = ['🌿 ۱۴۰۵ سلام دنیا!', 'مرحبا بكم في Karaktar', 'Hello کابل'];
       const person = { name: 'Test', username: 'test', handle: 'test', id: 'person', avatar: null };
       const posts = captions.map((caption, i) => ({
         id: String(i),

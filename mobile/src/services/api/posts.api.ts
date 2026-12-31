@@ -9,6 +9,7 @@ import type { FeedPost, CommunityUser } from '../../types/social';
 
 export type Person = Omit<CommunityUser, 'location' | 'avatar'> & { avatar: string | null };
 export type PostRow = Omit<FeedPost, 'author' | 'time' | 'image' | 'place' | 'caption'> & {
+  views: number;
   author: Person;
   image: string | null;
   images: string[];
@@ -173,6 +174,7 @@ export function usePages<T extends { id: string }>(path: string, enabled = true,
           }
           setLoading(false);
           setError('');
+          if (path.startsWith('/conversations')) void load(null, true);
         } else void load(null, loaded.current === key);
       }
       const unsubscribe = usePublication.subscribe((next, prev) => {

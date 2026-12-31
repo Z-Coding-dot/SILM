@@ -7,7 +7,7 @@ async function run() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(45000);
   const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).last();
-  const token = process.env.SILM_TEST_TOKEN;
+  const token = process.env.KARAKTAR_TEST_TOKEN;
   page.on('pageerror', (e) => console.log(e.message.slice(0, 190)));
   try {
     await page.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), token);
@@ -79,6 +79,11 @@ async function run() {
       ['Save', 'Remove bookmark', 'saved'],
       ['Repost', 'Undo repost', 'reposted'],
     ]) {
+      const suffix = { liked: 'like', saved: 'bookmark', reposted: 'repost' }[prop];
+      const confirmed = page.waitForResponse(
+        (r) =>
+          r.request().method() === 'PUT' && r.url().endsWith('/reels/' + reel.id + '/' + suffix),
+      );
       await label(on).click();
       await label(off).waitFor();
       if (prop === 'liked') {
@@ -100,6 +105,7 @@ async function run() {
         );
         console.log('Reel heart appeared and faded');
       }
+      assert.ok((await confirmed).ok());
       assert.equal((await call('GET', '/reels/' + reel.id))[prop], true);
     }
     await label('View Reel likes').click();
@@ -109,7 +115,7 @@ async function run() {
     );
     await label('Share').click();
     assert.ok((await shared).ok());
-    assert.ok((await page.evaluate(() => window.testShare)).endsWith('silm://reels/' + reel.id));
+    assert.ok((await page.evaluate(() => window.testShare)).endsWith('karaktar://reels/' + reel.id));
     await page.route('**/reels/' + reel.id + '/comments', (r) => r.abort(), { times: 1 });
     await label('Comments').click();
     await text('Could not load items. Try again.').click();
@@ -127,6 +133,7 @@ async function run() {
     await text('Reply').click();
     await label('Post comment').click();
     await text('Comments · 2 ×').waitFor();
+    await label('Sending reply').waitFor({ state: 'hidden' });
     const replies = await call('GET', '/reels/' + reel.id + '/comments');
     assert.equal(replies[0].parent_id, replies[1].id);
     assert.equal(await text('Edit comment').count(), 0);
@@ -134,8 +141,8 @@ async function run() {
     await text('Edit comment').click();
     await label('Edit comment text').fill('Updated test');
     await text('Save comment').click();
-    await label('Edit comment text').waitFor({state: 'hidden'});
-    await page.getByLabel('Dismiss comment actions').waitFor({state: 'hidden'});
+    await label('Edit comment text').waitFor({ state: 'hidden' });
+    await page.getByLabel('Dismiss comment actions').waitFor({ state: 'hidden' });
     await page
       .getByText(/Updated test/)
       .first()
@@ -169,7 +176,7 @@ async function run() {
     const other = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await other.addInitScript(
       (t) => sessionStorage.setItem('silm.session.v1', t),
-      process.env.SILM_VIEWER_TOKEN,
+      process.env.KARAKTAR_VIEWER_TOKEN,
     );
     await other.goto(url + '/reels/' + reel.id, { waitUntil: 'domcontentloaded' });
     const button = (name) => other.getByText(name, { exact: true }).last();
@@ -182,7 +189,7 @@ async function run() {
       (
         await (
           await other.request.get(api + '/reels/' + reel.id, {
-            headers: { Authorization: 'Bearer ' + process.env.SILM_VIEWER_TOKEN },
+            headers: { Authorization: 'Bearer ' + process.env.KARAKTAR_VIEWER_TOKEN },
           })
         ).json()
       ).data;

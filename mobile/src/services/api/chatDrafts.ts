@@ -1,4 +1,4 @@
-import type { Message } from './chat';
+import type { Message, Quote } from './chat';
 import { createStore } from 'zustand/vanilla';
 import type { ImagePickerAsset } from 'expo-image-picker';
 
@@ -9,6 +9,9 @@ function createDraft() {
     text: '',
     delivered: undefined as Message | undefined,
     next: '',
+    quote: undefined as Quote | undefined,
+    nextQuote: undefined as Quote | undefined,
+    queue: [] as { body: string; quote?: Quote }[],
     busy: false,
     photo: undefined as ImagePickerAsset | undefined,
     pending: { key: '', id: '', attachment: '' },

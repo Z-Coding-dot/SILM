@@ -7,7 +7,7 @@ async function run() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(45000);
   const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).last();
-  const token = process.env.SILM_TEST_TOKEN;
+  const token = process.env.KARAKTAR_TEST_TOKEN;
   try {
     await page.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), token);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 150000 });

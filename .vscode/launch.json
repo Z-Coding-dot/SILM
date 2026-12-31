@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "SILM - Run on phone",
+      "name": "Karaktar - Run on phone",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/scripts/phone.cjs",

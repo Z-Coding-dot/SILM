@@ -1,7 +1,13 @@
 import type { Crop } from '../../components/PhotoCrop';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { createUploadTask, FileSystemUploadType, getInfoAsync } from 'expo-file-system/legacy';
+import { randomUUID } from 'expo-crypto';
+import {
+  readAsStringAsync,
+  createUploadTask,
+  FileSystemUploadType,
+  getInfoAsync,
+} from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { ApiError, request } from './client';
 
@@ -122,12 +128,67 @@ export async function discardUpload(id: string) {
   }
 }
 
+async function readPart(asset: ImagePickerAsset, position: number, length: number) {
+  if (Platform.OS !== 'web')
+    return readAsStringAsync(asset.uri, { encoding: 'base64', position, length });
+  if (!asset.file) throw new Error('Choose the video again.');
+  const slice = asset.file.slice(position, position + length);
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(new Error('Cannot read the selected video.'));
+    reader.readAsDataURL(slice);
+  });
+}
+
+async function sendReelParts(asset: ImagePickerAsset, transfer?: Transfer) {
+  const info = Platform.OS === 'web' ? null : await getInfoAsync(asset.uri);
+  const size = info?.exists ? info.size : asset.file?.size;
+  if (!size) throw new Error('Choose the video again.');
+  checkSize(size, 'reel');
+  const upload = randomUUID();
+  transfer?.onProgress?.(0);
+  // 720 KiB remains below 1 MiB including base64 and JSON overhead.
+  for (let offset = 0; offset < size; offset += 737280) {
+    if (transfer?.signal?.aborted) throw new Error('Upload canceled.');
+    const length = Math.min(737280, size - offset);
+    const chunk = await readPart(asset, offset, length);
+    const { data } = await request<{ data: { offset?: number; id?: string } }>(
+      '/media/reel-parts',
+      {
+        method: 'POST',
+        body: { upload, offset, size, chunk },
+        signal: transfer?.signal,
+        timeoutMs: 300000,
+      },
+    );
+    const next = offset + length;
+    transfer?.onProgress?.(Math.floor((next * 100) / size));
+    if (data.id && next === size) return data.id;
+    if (data.offset !== next) break;
+  }
+  throw new Error('Upload interrupted. Tap Share to retry.');
+}
+
 export async function uploadVideo(
   asset: ImagePickerAsset,
   purpose: 'story_video' | 'reel' = 'reel',
   transfer?: Transfer,
 ) {
   checkSize(asset.fileSize ?? asset.file?.size ?? 0, purpose);
+  try {
+    return await uploadWholeVideo(asset, purpose, transfer);
+  } catch (error) {
+    if (purpose !== 'reel' || !(error instanceof ApiError) || error.status !== 413) throw error;
+    return sendReelParts(asset, transfer);
+  }
+}
+
+async function uploadWholeVideo(
+  asset: ImagePickerAsset,
+  purpose: 'story_video' | 'reel' = 'reel',
+  transfer?: Transfer,
+) {
   if (Platform.OS !== 'web') {
     const mov =
       asset.mimeType === 'video/quicktime' || asset.fileName?.toLowerCase().endsWith('.mov');

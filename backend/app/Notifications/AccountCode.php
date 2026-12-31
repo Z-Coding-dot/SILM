@@ -16,7 +16,10 @@ class AccountCode extends Notification
 
     public function toMail(object $user): MailMessage
     {
-        return (new MailMessage)->subject('SILM account verification')->line($this->purpose === 'reset' ? 'Reset your SILM password.' : 'Verify your SILM email.')
+        $name = config('app.name');
+
+        return (new MailMessage)->subject($name.' account verification')
+            ->line($this->purpose === 'reset' ? "Reset your $name password." : "Verify your $name email.")
             ->line('Your code is '.$this->code.'. It expires in 10 minutes.')->line('Never share this code.');
     }
 }

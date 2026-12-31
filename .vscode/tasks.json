@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "SILM - Run on phone",
+      "label": "Karaktar - Run on phone",
       "type": "process",
       "command": "node",
       "args": ["${workspaceFolder}/scripts/phone.cjs"],
@@ -11,7 +11,7 @@
       "problemMatcher": []
     },
     {
-      "label": "SILM - Watch local verification codes",
+      "label": "Karaktar - Watch local verification codes",
       "type": "process",
       "command": "node",
       "args": ["${workspaceFolder}/scripts/phone.cjs", "codes"],

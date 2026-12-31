@@ -6,7 +6,7 @@ const api = 'http://127.0.0.1:18118/api/v1';
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
-    const token = process.env.SILM_TEST_TOKEN;
+    const token = process.env.KARAKTAR_TEST_TOKEN;
     const me = await browser.newContext();
     const user = (
       await (

@@ -1,7 +1,7 @@
 {
     "openapi": "3.1.2",
     "info": {
-        "title": "SILM",
+        "title": "Karaktar",
         "version": "0.0.1"
     },
     "servers": [
@@ -10,34 +10,6 @@
         }
     ],
     "paths": {
-        "/v1/me/presence": {
-            "put": {
-                "summary": "Refresh foreground status and check visible conversation peers",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["active"],
-                                "properties": {
-                                    "active": {"type": "boolean"},
-                                    "peers": {"type": "array", "maxItems": 100, "items": {"type": "string", "format": "uuid"}}
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Online conversation peers",
-                        "content": {"application/json": {"schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"type": "string", "format": "uuid"}}}}}}
-                    },
-                    "401": {"description": "Unauthenticated"},
-                    "422": {"description": "Invalid presence request"}
-                }
-            }
-        },
         "/v1/me/realtime": {
             "get": {
                 "responses": {
@@ -516,7 +488,7 @@
         },
         "/v1/notifications/read-all": {
             "put": {
-                "operationId": "activity.read_84",
+                "operationId": "activity.read_90",
                 "tags": [
                     "Activity"
                 ],
@@ -559,7 +531,7 @@
         },
         "/v1/notifications/{notification}/read": {
             "put": {
-                "operationId": "activity.read_85",
+                "operationId": "activity.read_91",
                 "tags": [
                     "Activity"
                 ],
@@ -805,9 +777,6 @@
                             }
                         }
                     },
-                    "422": {
-                        "$ref": "#/components/responses/ValidationException"
-                    },
                     "429": {
                         "description": "Too many requests",
                         "content": {
@@ -826,6 +795,9 @@
                                 }
                             }
                         }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -1289,7 +1261,7 @@
                                                         {
                                                             "type": "string",
                                                             "enum": [
-                                                                "silm://identity"
+                                                                "karaktar://identity"
                                                             ]
                                                         }
                                                     ]
@@ -1336,7 +1308,7 @@
         },
         "/v1/auth/{provider}/callback": {
             "get": {
-                "operationId": "identity.callback_93",
+                "operationId": "identity.callback_99",
                 "tags": [
                     "Identity"
                 ],
@@ -1420,7 +1392,7 @@
                 }
             },
             "post": {
-                "operationId": "identity.callback_94",
+                "operationId": "identity.callback_100",
                 "tags": [
                     "Identity"
                 ],
@@ -1557,7 +1529,7 @@
         },
         "/v1/auth/{provider}": {
             "post": {
-                "operationId": "identity.exchange_96",
+                "operationId": "identity.exchange_102",
                 "tags": [
                     "Identity"
                 ],
@@ -2158,6 +2130,46 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "message.destroy",
+                "tags": [
+                    "Message"
+                ],
+                "parameters": [
+                    {
+                        "name": "thread",
+                        "in": "path",
+                        "required": true,
+                        "description": "The thread ID",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
                     },
                     "404": {
                         "$ref": "#/components/responses/ModelNotFoundException"
@@ -4154,6 +4166,56 @@
                 }
             }
         },
+        "/v1/posts/{post}/views": {
+            "post": {
+                "operationId": "post.view",
+                "tags": [
+                    "Post"
+                ],
+                "parameters": [
+                    {
+                        "name": "post",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "views": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "views"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/posts": {
             "post": {
                 "operationId": "post.store",
@@ -5425,7 +5487,7 @@
         },
         "/v1/comments/{comment}/like": {
             "put": {
-                "operationId": "postComment.like_35",
+                "operationId": "postComment.like_36",
                 "tags": [
                     "PostComment"
                 ],
@@ -5464,7 +5526,7 @@
                 }
             },
             "delete": {
-                "operationId": "postComment.like_36",
+                "operationId": "postComment.like_37",
                 "tags": [
                     "PostComment"
                 ],
@@ -5496,6 +5558,89 @@
                                 }
                             }
                         }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/me/presence": {
+            "put": {
+                "operationId": "presence",
+                "tags": [
+                    "Presence"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "active": {
+                                        "type": "boolean"
+                                    },
+                                    "peers": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        },
+                                        "maxItems": 100
+                                    }
+                                },
+                                "required": [
+                                    "active"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "minItems": 0,
+                                                    "maxItems": 0
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -5633,7 +5778,7 @@
         },
         "/v1/reels": {
             "get": {
-                "operationId": "reel.index_49",
+                "operationId": "reel.index_51",
                 "tags": [
                     "Reel"
                 ],
@@ -5732,6 +5877,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     }
                 }
             },
@@ -5815,6 +5963,128 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/users/{person}/reels": {
+            "get": {
+                "operationId": "reel.index_52",
+                "tags": [
+                    "Reel"
+                ],
+                "parameters": [
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "default": null
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated set of `ReelResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ReelResource"
+                                            }
+                                        },
+                                        "links": {
+                                            "type": "object",
+                                            "properties": {
+                                                "first": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "last": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "prev": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "next": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "first",
+                                                "last",
+                                                "prev",
+                                                "next"
+                                            ]
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "path": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "Base path for paginator generated URLs."
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "description": "Number of items shown per page.",
+                                                    "minimum": 0
+                                                },
+                                                "next_cursor": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The \"cursor\" that points to the next set of items."
+                                                },
+                                                "prev_cursor": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The \"cursor\" that points to the previous set of items."
+                                                }
+                                            },
+                                            "required": [
+                                                "path",
+                                                "per_page",
+                                                "next_cursor",
+                                                "prev_cursor"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "links",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     }
                 }
             }
@@ -5976,6 +6246,117 @@
                 }
             }
         },
+        "/v1/me/reels": {
+            "get": {
+                "operationId": "mine.reels",
+                "tags": [
+                    "Reel"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated set of `ReelResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ReelResource"
+                                            }
+                                        },
+                                        "links": {
+                                            "type": "object",
+                                            "properties": {
+                                                "first": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "last": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "prev": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "next": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "first",
+                                                "last",
+                                                "prev",
+                                                "next"
+                                            ]
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "path": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "Base path for paginator generated URLs."
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "description": "Number of items shown per page.",
+                                                    "minimum": 0
+                                                },
+                                                "next_cursor": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The \"cursor\" that points to the next set of items."
+                                                },
+                                                "prev_cursor": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ],
+                                                    "description": "The \"cursor\" that points to the previous set of items."
+                                                }
+                                            },
+                                            "required": [
+                                                "path",
+                                                "per_page",
+                                                "next_cursor",
+                                                "prev_cursor"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "links",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/me/bookmarks/reels": {
             "get": {
                 "operationId": "saved.reels",
@@ -6077,6 +6458,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -6185,6 +6569,9 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -7408,7 +7795,7 @@
         },
         "/v1/reel-comments/{comment}/like": {
             "put": {
-                "operationId": "reelComment.like_71",
+                "operationId": "reelComment.like_75",
                 "tags": [
                     "ReelComment"
                 ],
@@ -7447,7 +7834,7 @@
                 }
             },
             "delete": {
-                "operationId": "reelComment.like_72",
+                "operationId": "reelComment.like_76",
                 "tags": [
                     "ReelComment"
                 ],
@@ -7726,7 +8113,7 @@
         },
         "/v1/stories": {
             "get": {
-                "operationId": "story.index_40",
+                "operationId": "story.index_42",
                 "tags": [
                     "Story"
                 ],
@@ -7848,7 +8235,10 @@
                                         "format": "uuid"
                                     },
                                     "media_id": {
-                                        "type": "string",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
                                         "format": "uuid"
                                     },
                                     "caption": {
@@ -7873,10 +8263,8 @@
                                         ]
                                     }
                                 },
-                                "required": ["client_id"],
-                                "anyOf": [
-                                    { "required": ["media_id"] },
-                                    { "required": ["caption"], "properties": { "caption": { "type": "string", "minLength": 1, "pattern": "\\S" } } }
+                                "required": [
+                                    "client_id"
                                 ]
                             }
                         }
@@ -7973,7 +8361,7 @@
         },
         "/v1/users/{person}/stories": {
             "get": {
-                "operationId": "story.index_42",
+                "operationId": "story.index_44",
                 "tags": [
                     "Story"
                 ],
@@ -8136,7 +8524,7 @@
         },
         "/v1/stories/{story}/like": {
             "put": {
-                "operationId": "story.interact_46",
+                "operationId": "story.interact_48",
                 "tags": [
                     "Story"
                 ],
@@ -8175,7 +8563,7 @@
                 }
             },
             "delete": {
-                "operationId": "story.interact_47",
+                "operationId": "story.interact_49",
                 "tags": [
                     "Story"
                 ],
@@ -8274,6 +8662,181 @@
                 }
             }
         },
+        "/v1/media/reel-parts": {
+            "post": {
+                "operationId": "reel.part",
+                "tags": [
+                    "Video"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "upload": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "offset": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 536870911
+                                    },
+                                    "size": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 536870912
+                                    },
+                                    "chunk": {
+                                        "type": "string",
+                                        "maxLength": 983040
+                                    }
+                                },
+                                "required": [
+                                    "upload",
+                                    "offset",
+                                    "size",
+                                    "chunk"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "const": "pending"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "status"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "offset": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "offset"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "429": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Upload changed. Please retry."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/v1/media/videos": {
             "post": {
                 "operationId": "video.store",
@@ -8336,6 +8899,28 @@
                                     },
                                     "required": [
                                         "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "Upload exceeds the server request limit."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
                                     ]
                                 }
                             }
@@ -8672,6 +9257,31 @@
             "MessageResource": {
                 "type": "object",
                 "properties": {
+                    "reply_to": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "mine": {
+                                "type": "boolean"
+                            },
+                            "body": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "mine",
+                            "body"
+                        ]
+                    },
                     "id": {
                         "type": "string"
                     },
@@ -8723,6 +9333,7 @@
                     }
                 },
                 "required": [
+                    "reply_to",
                     "id",
                     "sender",
                     "mine",
@@ -8820,6 +9431,9 @@
                     "image": {
                         "type": "null"
                     },
+                    "views": {
+                        "type": "integer"
+                    },
                     "likes": {
                         "type": "string"
                     },
@@ -8877,6 +9491,7 @@
                     "photoRatio",
                     "images",
                     "image",
+                    "views",
                     "likes",
                     "comments",
                     "saves",
@@ -9151,6 +9766,13 @@
             "SendMessageRequest": {
                 "type": "object",
                 "properties": {
+                    "reply_to_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
                     "client_id": {
                         "type": "string",
                         "format": "uuid"

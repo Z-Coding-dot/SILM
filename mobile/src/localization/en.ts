@@ -1,5 +1,5 @@
 export const en = {
-  brand: 'SILM',
+  brand: 'Karaktar',
   home: 'Home',
   explore: 'Explore',
   create: 'Create',

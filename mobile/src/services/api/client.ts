@@ -41,7 +41,7 @@ export function onInvalidSession(fn: () => void) {
 export async function request<T>(path: string, options: Options = {}): Promise<T> {
   const base = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
   if (!base || (!__DEV__ && !base.startsWith('https://')))
-    throw new ApiError(0, 'The SILM server address is not configured.');
+    throw new ApiError(0, 'The Karaktar server address is not configured.');
   const token = options.public ? null : await tokenStore.read();
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -95,7 +95,9 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
       response.status < 300 &&
       options.method &&
       options.method !== 'GET' &&
-      !['/broadcasting/auth', '/conversations', '/me/presence'].includes(path) &&
+      !['/media/reel-parts', '/broadcasting/auth', '/conversations', '/me/presence'].includes(
+        path,
+      ) &&
       !path.endsWith('/typing') &&
       !/^\/reels\/[^/]+\/views$/.test(path)
     )
@@ -122,7 +124,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
       throw new ApiError(
         response.status,
         response.status >= 500
-          ? 'SILM is temporarily unavailable.'
+          ? 'Karaktar is temporarily unavailable.'
           : (error ?? json?.message ?? 'Unable to complete your request.'),
         response.status === 422 ? (json?.errors ?? {}) : {},
       );
@@ -136,7 +138,7 @@ export async function request<T>(path: string, options: Options = {}): Promise<T
     if (multipart) {
       if (__DEV__)
         console.warn('Media transfer failed', path, e instanceof Error ? e.name : 'unknown');
-      throw new ApiError(0, 'File transfer interrupted. Keep SILM open and retry the upload.');
+      throw new ApiError(0, 'File transfer interrupted. Keep Karaktar open and retry the upload.');
     }
     if (options.method === 'POST' && ['/posts', '/reels', '/stories'].includes(path))
       throw new ApiError(

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "SILM",
-    "slug": "silm",
+    "name": "Karaktar",
+    "slug": "karaktar",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/logo/Silm-1024.png",
-    "scheme": "silm",
+    "icon": "./assets/images/logo/Karaktar-1024.png",
+    "scheme": "karaktar",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
@@ -14,14 +14,14 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/images/logo/Silm-transparent.png"
+        "foregroundImage": "./assets/images/logo/Karaktar-transparent.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "bundler": "metro",
       "output": "server",
-      "favicon": "./assets/images/logo/Silm-48.png"
+      "favicon": "./assets/images/logo/Karaktar-48.png"
     },
     "plugins": [
       "expo-router",
@@ -30,7 +30,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/logo/Silm-transparent.png",
+          "image": "./assets/images/logo/Karaktar-transparent.png",
           "imageWidth": 190,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"
@@ -41,7 +41,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "SILM uses your photos so you can share moments with your community.",
+          "photosPermission": "Karaktar uses your photos so you can share moments with your community.",
           "microphonePermission": false
         }
       ],

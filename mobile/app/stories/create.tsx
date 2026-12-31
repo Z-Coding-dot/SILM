@@ -105,7 +105,7 @@ export default function CreateStoryScreen() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        setError('Allow SILM to access your photos to share a story.');
+        setError('Allow Karaktar to access your photos to share a story.');
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({

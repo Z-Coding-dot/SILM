@@ -206,7 +206,7 @@ export default function SettingsScreen() {
         <View style={styles.group}>
           <SettingsRow
             icon="heart"
-            title="About SILM"
+            title="About Karaktar"
             subtitle="A World at Peace, People Connected."
             onPress={() => router.push('/about')}
           />
@@ -219,7 +219,7 @@ export default function SettingsScreen() {
           <SettingsRow
             icon="file-text"
             title="Terms of service"
-            subtitle="How SILM works in this preview"
+            subtitle="How Karaktar works in this preview"
             onPress={() => router.push('/terms')}
           />
           <SettingsRow
@@ -289,7 +289,7 @@ export default function SettingsScreen() {
               <Feather name="log-out" size={19} color="#B9574A" />
             </View>
             <Text style={styles.modalTitle}>
-              {deleting ? 'Delete your account?' : 'Log out of SILM?'}
+              {deleting ? 'Delete your account?' : 'Log out of Karaktar?'}
             </Text>
             <Text style={styles.modalText}>
               {deleting
@@ -363,7 +363,9 @@ export default function SettingsScreen() {
               <Feather name="sun" size={19} color={colors.brand} />
             </View>
             <Text style={styles.modalTitle}>Appearance</Text>
-            <Text style={styles.modalText}>Choose how SILM follows your device appearance.</Text>
+            <Text style={styles.modalText}>
+              Choose how Karaktar follows your device appearance.
+            </Text>
             {(['system', 'light', 'dark'] as const).map((mode) => (
               <Pressable
                 key={mode}

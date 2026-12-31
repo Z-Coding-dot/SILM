@@ -17,7 +17,7 @@ $app->afterBootstrapping(LoadConfiguration::class, function ($app) {
     if ($app['config']->get('database.connections.pgsql.database') !== 'silm_test' || ! preg_match('/^qa(?:_[0-9]{8})?$/D', (string) $app['config']->get('database.connections.pgsql.search_path'))) {
         throw new RuntimeException('QA database required.');
     }
-    if (env('SILM_BROWSER_REVERB', false)) {
+    if (env('KARAKTAR_BROWSER_REVERB', false)) {
         $app['config']->set('broadcasting.default', 'reverb');
     }
     $app['config']->set('cache.stores.file.path', storage_path('framework/testing/browser-cache'));

@@ -10,6 +10,8 @@ type ChannelEvent = {
   presence?: { ids?: string[] };
   user_id?: string;
   sender?: string;
+  text?: string;
+  created_at?: string;
   typing?: boolean;
   expires_at?: string;
   reader?: string;
@@ -48,6 +50,7 @@ export function useLive(channel: 'user' | string | null, listener: Listener) {
       async function connect() {
         stop();
         const version = generation;
+        setState('connecting');
         if (!active) return;
         try {
           if (!(await tokenStore.read())) return;

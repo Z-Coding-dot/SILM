@@ -70,6 +70,7 @@ class StoryTest extends TestCase
         $this->postJson($path.'/replies', $reply)->assertNotFound();
         $this->app['auth']->forgetGuards();
         $this->withToken($a->createToken('phone')->plainTextToken);
+        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonMissing(['kind' => 'story_reply']);
         DB::table('stories')->where('id', $id)->update(['expires_at' => now()->addHour()]);
         $this->deleteJson($path)->assertNoContent();
         $this->getJson($path)->assertNotFound();

@@ -165,12 +165,14 @@ function Story({ id }: { id: string }) {
         setReplying(false);
         setNotice('Reply sent');
       } else {
+        setLoaded((old) => (old?.id === currentId ? { ...old, liked: !liked } : old));
         const { data } = await request<{ data: StoryRow }>(base + '/like', {
           method: liked ? 'DELETE' : 'PUT',
         });
         setLoaded((old) => (old?.id === data.id ? { ...old, liked: data.liked } : old));
       }
     } catch (e) {
+      if (action === 'like') setLoaded((old) => (old?.id === currentId ? { ...old, liked } : old));
       (action === 'reply' ? setReplyError : setError)(
         e instanceof Error ? e.message : 'Please try again.',
       );

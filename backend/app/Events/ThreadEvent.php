@@ -3,10 +3,11 @@
 namespace App\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
-class ThreadEvent implements ShouldBroadcast, ShouldDispatchAfterCommit
+class ThreadEvent implements ShouldBroadcastNow, ShouldRescue, ShouldDispatchAfterCommit
 {
     public function __construct(public string $thread, public string $event, public array $payload) {}
 

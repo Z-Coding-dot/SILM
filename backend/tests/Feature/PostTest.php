@@ -27,6 +27,19 @@ class PostTest extends TestCase
         $this->withToken($user->createToken('phone')->plainTextToken);
     }
 
+    public function test_views_count_unique_readers_only(): void
+    {
+        $author = $this->member();
+        $this->loginAs($author);
+        $id = $this->postJson('/api/v1/posts', ['client_id' => Str::uuid(), 'caption' => 'Read me'])->assertCreated()->json('data.id');
+        $url = '/api/v1/posts/'.$id.'/views';
+        $this->postJson($url)->assertJsonPath('data.views', 0);
+        $this->loginAs($this->member());
+        $this->postJson($url)->assertJsonPath('data.views', 1);
+        $this->postJson($url)->assertJsonPath('data.views', 1);
+        $this->getJson('/api/v1/users/'.$author->public_id.'/posts')->assertJsonPath('data.0.views', 1);
+    }
+
     public function test_create_edit_and_delete(): void
     {
         $a = $this->member();

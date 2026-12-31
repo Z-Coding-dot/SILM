@@ -73,13 +73,13 @@ export default function EntryRoute() {
     <View style={styles.container}>
       <Animated.View style={[styles.logoFrame, logoStyle]}>
         <Image
-          source={require('../assets/images/logo/Silm-transparent.png')}
+          source={require('../assets/images/logo/Karaktar-transparent.png')}
           contentFit="contain"
           style={styles.logo}
         />
       </Animated.View>
       <Animated.View style={[styles.brandCopy, textStyle]}>
-        <Text style={styles.brand}>SILM</Text>
+        <Text style={styles.brand}>Karaktar</Text>
         <Text style={styles.tagline}>A World at Peace, People Connected.</Text>
       </Animated.View>
       {!session.error && !loadDelayed && <Loader />}

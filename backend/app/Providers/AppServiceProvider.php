@@ -38,7 +38,18 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by('ip:'.$request->ip()),
             Limit::perMinute(5)->by($request->path().':'.hash('sha256', strtolower(trim((string) $request->string('email', $request->string('contact', $request->ip())->toString()))))),
         ]);
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by($request->user('sanctum')?->id ?? $request->ip())
-        );
+        RateLimiter::for('api', function (Request $request) {
+            $user = $request->user('sanctum')?->id ?? $request->ip();
+            if ($request->is('api/v1/conversations/*/typing')) {
+                return Limit::perMinute(90)->by('typing:'.$user);
+            }
+            if ($request->is('api/v1/conversations*')) {
+                return Limit::perMinute(180)->by('chat:'.$user);
+            }
+
+            return $request->routeIs('reel.part')
+                ? Limit::perMinute(800)->by('parts:'.$user)
+                : Limit::perMinute(60)->by($user);
+        });
     }
 }

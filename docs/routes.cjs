@@ -1,4 +1,4 @@
-// Run after the Laravel suite with SILM_ROUTE_AUDIT=1
+// Run after the Laravel suite with KARAKTAR_ROUTE_AUDIT=1
 const fs=require('node:fs')
 const base=__dirname+'/../backend/storage/framework/testing/'
 const read=name=>fs.readFileSync(base+name,'utf8').trim()

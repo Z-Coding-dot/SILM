@@ -24,11 +24,16 @@ class ReelController extends Controller
         return $this->posts->query($viewer, true)->with('hashtags')->whereHas('media', fn ($m) => $m->where('purpose', 'reel')->where('status', 'ready')->whereBetween('duration_ms', [1, 100000]));
     }
 
-    public function index(Request $request)
+    public function index(Request $request, ?User $person = null)
     {
         $q = $this->query($request);
         $viewer = $request->user('sanctum');
-        if ($request->routeIs('saved.reels', 'reposted.reels')) {
+        if ($person) {
+            abort_unless(User::visibleTo($viewer)->whereKey($person)->exists(), 404);
+            $q->where('user_id', $person->id);
+        } elseif ($request->routeIs('mine.reels')) {
+            $q->where('user_id', $viewer->id);
+        } elseif ($request->routeIs('saved.reels', 'reposted.reels')) {
             $table = $request->routeIs('saved.reels') ? 'reel_bookmarks' : 'reel_reposts';
             $q->whereIn('id', DB::table($table)->select('reel_id')->where('user_id', $viewer->id));
         } elseif ($viewer) {

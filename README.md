@@ -1,10 +1,10 @@
-# SILM
+# Karaktar
 
-## Run SILM in VS Code
+## Run Karaktar in VS Code
 
-Open the **Silm** folder containing both **backend** and **mobile**. Start PostgreSQL, then press **Ctrl+Shift+B** to launch Laravel, Reverb, separate workers for live updates and video processing, and Expo. Alternatively, select **SILM - Run on phone** in Run and Debug and press **F5**. Use one shortcut at a time. Scan the terminal QR code in Expo Go on the same private Wi-Fi. Stop with **Ctrl+C** in the Expo terminal.
+Open the project folder containing both **backend** and **mobile**. Start PostgreSQL, then press **Ctrl+Shift+B** to launch Laravel, Reverb, separate workers for live updates and video processing, and Expo. Alternatively, select **Karaktar - Run on phone** in Run and Debug and press **F5**. Use one shortcut at a time. Scan the terminal QR code in Expo Go on the same private Wi-Fi. Stop with **Ctrl+C** in the Expo terminal.
 
-For local email codes, use **Terminal > Run Task > SILM - Watch local verification codes** before requesting a code. Keep the code terminal private.
+For local email codes, use **Terminal > Run Task > Karaktar - Watch local verification codes** before requesting a code. Keep the code terminal private.
 
 ## Phone development on Windows
 
@@ -12,7 +12,7 @@ From the project root with local PostgreSQL running, run `powershell -ExecutionP
 
 ### A World at Peace, People Connected.
 
-SILM pairs an Expo mobile client with a Laravel API and PostgreSQL. The feed, stories, Reels, search, messages, activity and profiles use the server. A new database starts empty.
+Karaktar pairs an Expo mobile client with a Laravel API and PostgreSQL. The feed, stories, Reels, search, messages, activity and profiles use the server. A new database starts empty.
 
 ## Run the app
 
@@ -34,7 +34,7 @@ npx expo export --platform web
 
 ## Branding assets
 
-The supplied `mobile/assets/images/logo/Silm-*.png` files are kept intact and used according to their role: `Silm-1024.png` for the app icon, smaller SILM images for in-app branding and splash, and `Silm-48.png` for the web favicon.
+The supplied `mobile/assets/images/logo/Karaktar-*.png` files are kept intact and used according to their role: `Karaktar-1024.png` for the app icon, smaller Karaktar images for in-app branding and splash, and `Karaktar-48.png` for the web favicon.
 
 ## Stack
 

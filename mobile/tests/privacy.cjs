@@ -9,7 +9,7 @@ async function run() {
   const text = (s) => page.getByText(s, { exact: true });
   const field = (s) => page.getByLabel(s, { exact: true });
   const ready = () => text('Changes are saved to your account.').waitFor();
-  const token = process.env.SILM_TEST_TOKEN;
+  const token = process.env.KARAKTAR_TEST_TOKEN;
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 200000 });
     await text('Sign in to change your account preferences.').waitFor({ timeout: 160000 });

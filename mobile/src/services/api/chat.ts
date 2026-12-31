@@ -1,3 +1,4 @@
+import { sessionVersion } from './token';
 import { useStore } from 'zustand';
 import { chatDraft } from './chatDrafts';
 import { readScreen, saveScreen, screenRevision } from './screenCache';
@@ -11,7 +12,9 @@ import { useLive } from './live';
 import { uploadImage } from './media.api';
 import type { ImagePickerAsset } from 'expo-image-picker';
 
+export type Quote = { id: string; mine: boolean; body: string | null };
 export type Message = {
+  reply_to?: Quote | null;
   id: string;
   mine: boolean;
   created_at: string;
@@ -32,14 +35,22 @@ export function useChat(id: string, postId?: string, reelId?: string) {
     () => chatDraft(JSON.stringify([id, postId, reelId])),
     [id, postId, reelId],
   );
-  const { busy, photo, text: draft, next: nextDraft, delivered } = useStore(store);
+  const {
+    busy,
+    queue,
+    quote,
+    nextQuote,
+    photo,
+    text: draft,
+    next: nextDraft,
+    delivered,
+  } = useStore(store);
   const [attempt, retry] = useState(0);
   const [error, setError] = useState('');
   const [bodyError, setBodyError] = useState('');
   const [typing, setTyping] = useState(false);
   const [focused, focus] = useState(false);
   const lastTyping = useRef(0);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const base = '/conversations/' + thread;
   const history = usePages<Message>(base + '/messages', !!thread);
@@ -78,8 +89,6 @@ export function useChat(id: string, postId?: string, reelId?: string) {
         controller.abort();
         focus(false);
         clearTimeout(timer.current);
-        clearTimeout(typingTimer.current);
-        typingTimer.current = undefined;
         lastTyping.current = 0;
         setTyping(false);
       };
@@ -104,16 +113,43 @@ export function useChat(id: string, postId?: string, reelId?: string) {
     insert(delivered);
     store.setState({ delivered: undefined });
   }, [delivered, focused, history.loading, thread, insert, store]);
+  function removeLocal(messageId: string) {
+    setMessages((rows) =>
+      rows
+        .filter((row) => row.id !== messageId)
+        .map((row) => (row.reply_to?.id === messageId ? { ...row, reply_to: null } : row)),
+    );
+    store.setState((state) => ({
+      quote: state.quote?.id === messageId ? undefined : state.quote,
+      nextQuote: state.nextQuote?.id === messageId ? undefined : state.nextQuote,
+      queue: state.queue.map((item) => (item.quote?.id === messageId ? { body: item.body } : item)),
+    }));
+  }
   const online = useOnlinePeers(thread ? [id] : []);
-  useLive(thread ? 'conversations.' + thread : null, (event, data) => {
+  const live = useLive(thread ? 'conversations.' + thread : null, (event, data) => {
     if (event === 'connected') void history.reconcile();
     if (event === 'typing' && data.sender === id) {
       clearTimeout(timer.current);
       setTyping(!!data.typing);
       timer.current = setTimeout(() => setTyping(false), 5000);
     }
+    if (event === 'message.deleted' && data.id) removeLocal(data.id);
     if (event === 'message.created' && data.sender === id) {
       setTyping(false);
+      if (data.text && data.created_at && data.id) {
+        insert({
+          id: data.id,
+          body: data.text,
+          created_at: data.created_at,
+          mine: false,
+          attachments: [],
+          post_id: null,
+          reel_id: null,
+          story_id: null,
+          read_at: null,
+        });
+        return;
+      }
       request<{ data: Message }>(base + '/messages/' + data.id)
         .then((r) => insert(r.data))
         .catch(() => history.refresh());
@@ -128,6 +164,15 @@ export function useChat(id: string, postId?: string, reelId?: string) {
             );
       });
   });
+  const sync = useRef(history.reconcile);
+  useEffect(() => {
+    sync.current = history.reconcile;
+  });
+  useEffect(() => {
+    if (!focused || !thread || live === 'live') return;
+    const fallback = setInterval(() => void sync.current(), 3500);
+    return () => clearInterval(fallback);
+  }, [focused, thread, live]);
   const incoming = history.rows.find((m) => !m.mine && !m.read_at)?.id;
   useEffect(() => {
     if (!incoming || !thread || !focused) return;
@@ -148,69 +193,94 @@ export function useChat(id: string, postId?: string, reelId?: string) {
     setBodyError('');
     store.setState((state) => (state.busy ? { next: value } : { text: value }));
     if (!value) {
-      clearTimeout(typingTimer.current);
-      typingTimer.current = undefined;
       if (!lastTyping.current) return;
       lastTyping.current = 0;
       void request(base + '/typing', { method: 'POST', body: { typing: false } }).catch(() => {});
       return;
     }
-    // Short messages often finish before this timer. Don't put typing ahead of Send.
-    if (typingTimer.current || Date.now() - lastTyping.current < 2500) return;
-    typingTimer.current = setTimeout(() => {
-      typingTimer.current = undefined;
-      lastTyping.current = Date.now();
-      void request(base + '/typing', { method: 'POST', body: { typing: true } }).catch(() => {});
-    }, 350);
+    if (Date.now() - lastTyping.current < 2000) return;
+    lastTyping.current = Date.now();
+    void request(base + '/typing', { method: 'POST', body: { typing: true } }).catch(() => {});
   }
   async function send(asset?: ImagePickerAsset) {
+    const session = sessionVersion();
     const state = store.getState();
+    if (state.busy) {
+      if (state.next.trim())
+        store.setState({
+          queue: [...state.queue, { body: state.next.trim(), quote: state.nextQuote }],
+          next: '',
+          nextQuote: undefined,
+        });
+      return;
+    }
     const body = state.text.trim();
-    if (state.busy || !thread || (!body && !asset)) return;
+    if (!thread || (!body && !asset)) return;
     store.setState({ busy: true, photo: asset });
-    clearTimeout(typingTimer.current);
-    typingTimer.current = undefined;
     lastTyping.current = 0;
     setError('');
     try {
-      const key = JSON.stringify([thread, body, asset?.uri, postId, reelId]);
+      const key = JSON.stringify([thread, body, asset?.uri, postId, reelId, state.quote?.id]);
       const item =
         state.pending.key === key ? state.pending : { key, id: randomUUID(), attachment: '' };
       store.setState({ pending: item });
       if (asset && !item.attachment) item.attachment = await uploadImage(asset, 'chat');
+      if (session !== sessionVersion()) return;
       const result = await request<{ data: Message }>(base + '/messages', {
         method: 'POST',
         body: {
           client_id: item.id,
+          reply_to_id: state.quote?.id,
           body: body || undefined,
           attachment_id: item.attachment || undefined,
           post_id: postId,
           reel_id: reelId,
         },
       });
+      if (session !== sessionVersion()) return;
       insert(result.data);
+      const more = store.getState().queue.length > 0;
       store.setState((current) => ({
         delivered: result.data,
-        text: current.next,
-        next: '',
+        text: current.queue[0]?.body ?? current.next,
+        quote: current.queue.length ? current.queue[0].quote : current.nextQuote,
+        nextQuote: current.queue.length ? current.nextQuote : undefined,
+        queue: current.queue.slice(1),
+        next: current.queue.length ? current.next : '',
+        busy: false,
         photo: undefined,
         pending: { key: '', id: '', attachment: '' },
       }));
-      return true;
+      if (more) void send();
+      return !more;
     } catch (e) {
+      store.setState({ busy: false });
       if (e instanceof ApiError && e.fields.body?.[0]) setBodyError(e.fields.body[0]);
       else setError(e instanceof Error ? e.message : 'Send failed. Please retry.');
-    } finally {
-      store.setState({ busy: false });
     }
   }
   return {
+    async remove(message: Message) {
+      setMessages((rows) => rows.filter((row) => row.id !== message.id));
+      try {
+        await request(base + '/messages/' + message.id, { method: 'DELETE' });
+        removeLocal(message.id);
+      } catch {
+        insert(message);
+        setError('Could not delete message.');
+      }
+    },
     peer,
     bodyError,
     error,
     setError,
     typing,
     busy,
+    queue,
+    quote: busy ? nextQuote : quote,
+    sendingQuote: busy ? quote : undefined,
+    setQuote: (value?: Quote) =>
+      store.setState((state) => (state.busy ? { nextQuote: value } : { quote: value })),
     sending: busy ? draft.trim() : '',
     draft: busy ? nextDraft : draft,
     change,

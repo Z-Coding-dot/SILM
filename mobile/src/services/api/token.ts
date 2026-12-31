@@ -5,6 +5,8 @@ import { Platform } from 'react-native';
 
 const key = 'silm.session.v1';
 // Share concurrent SecureStore reads during navigation and socket setup.
+let session = 0;
+export const sessionVersion = () => session;
 let reading: Promise<string | null> | undefined;
 export const tokenStore = {
   async read() {
@@ -19,6 +21,7 @@ export const tokenStore = {
   },
   async write(token: string) {
     reading = undefined;
+    session++;
     clearChatDrafts();
     invalidateScreens();
     if (Platform.OS === 'web') return window.sessionStorage.setItem(key, token);
@@ -28,6 +31,7 @@ export const tokenStore = {
   },
   async clear() {
     reading = undefined;
+    session++;
     clearChatDrafts();
     invalidateScreens();
     if (Platform.OS === 'web') return window.sessionStorage.removeItem(key);

@@ -1,3 +1,5 @@
+import type { Reel } from '../../src/services/api/reels.api';
+import { ViewBadge } from '../../src/components/ui/ViewBadge';
 import { captionDirection } from '../../src/localization/captionDirection';
 import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
 import { Loader } from '../../src/components/ui/Loader';
@@ -19,6 +21,9 @@ import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 export default function UserProfileScreen() {
   const colors = useColors();
   const styles = useStyles();
+  const [gridWidth, setGridWidth] = useState(0);
+  const side = Math.max(1, Math.floor((gridWidth - 10) / 3));
+  const tileSize = gridWidth ? { width: side, height: Math.round(side / 0.85) } : undefined;
   const { id } = useLocalSearchParams<{ id: string }>();
   const signed = useSocialStore((s) => s.isAuthenticated);
   const handle = useSocialStore((s) => s.username);
@@ -86,6 +91,7 @@ export default function UserProfileScreen() {
     }, [path, version]),
   );
   const visible = profile?.meta.can_view && profile.data.id === id;
+  const reels = usePages<Reel>(path + '/reels', !!visible);
   const feed = usePages<PostRow>(path + '/posts', !!visible);
   if (!profile || profile.data.id !== id)
     return (
@@ -245,12 +251,40 @@ export default function UserProfileScreen() {
         )}
         {!!error && <Text style={{ color: colors.error }}>{error}</Text>}
         <Text style={styles.section}>Posts</Text>
-        <View style={styles.grid}>
+        <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
+          {visible &&
+            reels.rows.map((reel) => (
+              <Pressable
+                key={reel.id}
+                style={[styles.tile, tileSize]}
+                accessibilityLabel={'Play reel by ' + reel.creator.name}
+                onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
+              >
+                <Image
+                  source={{ uri: reel.thumbnailUri }}
+                  contentFit="cover"
+                  style={styles.tileImage as ImageStyle}
+                />
+                <View
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    top: 6,
+                    padding: 4,
+                    borderRadius: 10,
+                    backgroundColor: 'rgba(0,0,0,0.55)',
+                  }}
+                >
+                  <Feather name="play" color="#fff" size={12} />
+                </View>
+                <ViewBadge views={reel.views} />
+              </Pressable>
+            ))}
           {(posts.length ? posts : []).map((post) => (
             <Pressable
               key={post.id}
               onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
-              style={styles.tile}
+              style={[styles.tile, tileSize]}
             >
               {post.image ? (
                 <Image
@@ -261,11 +295,12 @@ export default function UserProfileScreen() {
               ) : (
                 <Text
                   style={[styles.textPost, { padding: 10 }, captionDirection(post.caption)]}
-                  numberOfLines={4}
+                  numberOfLines={3}
                 >
                   {post.caption}
                 </Text>
               )}
+              <ViewBadge views={post.views} />
             </Pressable>
           ))}
         </View>
@@ -286,12 +321,18 @@ export default function UserProfileScreen() {
             More posts
           </Text>
         ) : (
+          !reels.rows.length &&
           posts.length === 0 && (
             <View style={styles.empty}>
               <Feather name="image" color={colors.brand} size={20} />
               <Text style={styles.emptyText}>Their shared moments will appear here.</Text>
             </View>
           )
+        )}
+        {visible && (reels.cursor || reels.error) && (
+          <Text style={styles.emptyText} onPress={reels.more}>
+            {reels.error ? 'Retry reels' : 'More reels'}
+          </Text>
         )}
         <View style={{ height: 30 }} />
       </ScrollView>
@@ -377,6 +418,9 @@ const useStyles = createThemedStyles((colors) => ({
   tile: {
     width: '32.3%',
     aspectRatio: 0.85,
+    borderColor: colors.line,
+    borderWidth: 1,
+    justifyContent: 'center',
     borderRadius: 9,
     overflow: 'hidden',
     backgroundColor: colors.brandSoft,

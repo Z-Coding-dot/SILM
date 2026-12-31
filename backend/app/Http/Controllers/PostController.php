@@ -43,6 +43,17 @@ class PostController extends Controller
         return PostResource::collection($query->latest()->orderByDesc('id')->cursorPaginate(20)->withQueryString());
     }
 
+    public function view(Request $request, string $post)
+    {
+        $viewer = $request->user();
+        $row = Post::visibleTo($viewer)->findOrFail($post);
+        if ($row->user_id !== $viewer->id) {
+            DB::table('post_views')->insertOrIgnore(['post_id' => $post, 'user_id' => $viewer->id]);
+        }
+
+        return response()->json(['data' => ['views' => DB::table('post_views')->where('post_id', $post)->count()]]);
+    }
+
     public function show(Request $request, string $post): PostResource
     {
         $viewer = $request->user('sanctum');

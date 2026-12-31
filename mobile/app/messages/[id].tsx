@@ -1,4 +1,5 @@
-import { CopyableText } from '../../src/components/ui/CopyableText';
+import { ChatActions } from '../../src/components/ui/ChatActions';
+import { copy } from '../../src/components/ui/CopyableText';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SwipePhoto } from '../../src/components/ui/SwipePhoto';
 import { chatTime, dayLabel } from '../../src/localization/time';
@@ -6,13 +7,14 @@ import { captionDirection } from '../../src/localization/captionDirection';
 import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
 import { Loader } from '../../src/components/ui/Loader';
 import { ChatSkeleton } from '../../src/components/ui/Skeleton';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useTheme, useLocalSearchParams } from 'expo-router';
 import {
   Alert,
+  Share,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -25,17 +27,73 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../../src/components/Avatar';
-import { useChat } from '../../src/services/api/chat';
+import { useChat, type Message, type Quote } from '../../src/services/api/chat';
 import { usePages, type PostRow } from '../../src/services/api/posts.api';
 import type { Reel } from '../../src/services/api/reels.api';
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
-function ChatPhoto({ uri, onOpen }: { uri: string; onOpen: () => void }) {
+function ReplyQuote({
+  quote,
+  peer,
+  jump,
+}: {
+  quote: Quote;
+  peer: string;
+  jump: (id: string) => void;
+}) {
+  const colors = useColors();
+  const { dark } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Go to original message"
+      onPress={() => jump(quote.id)}
+      style={{
+        backgroundColor: dark ? '#38403F' : '#E9EBEE',
+        paddingVertical: 7,
+        paddingHorizontal: 10,
+        borderLeftWidth: 3,
+        borderLeftColor: dark ? '#98DDB9' : '#418568',
+        borderRadius: 9,
+        marginBottom: 5,
+        minWidth: 110,
+      }}
+    >
+      <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.brandDeep }}>
+        {quote.mine ? 'You' : peer}
+      </Text>
+      <Text
+        numberOfLines={2}
+        style={[
+          { fontSize: 13, lineHeight: 18, color: colors.ink },
+          captionDirection(quote.body ?? ''),
+        ]}
+      >
+        {quote.body || 'Attachment'}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ChatPhoto({
+  uri,
+  onOpen,
+  onHold,
+}: {
+  uri: string;
+  onOpen: () => void;
+  onHold?: () => void;
+}) {
   const { width } = useWindowDimensions();
   const [ratio, setRatio] = useState(1);
   const photoWidth = Math.min(230, width * 0.62, 340 * ratio);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="View full photo" onPress={onOpen}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="View full photo"
+      onPress={onOpen}
+      onLongPress={onHold}
+    >
       <Image
         source={{ uri }}
         contentFit="contain"
@@ -75,12 +133,19 @@ export default function ChatScreen() {
   const colors = useColors();
   const styles = useStyles();
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const showLatest = () => list.current?.scrollToEnd({ animated: false });
+  const positions = useRef(new Map<string, number>());
+  const [jumpTarget, jump] = useState<string>();
+  const [highlight, highlightMessage] = useState<string>();
+  const showLatest = () => {
+    if (!jumpTarget && !highlight) list.current?.scrollToEnd({ animated: false });
+  };
   const { id, postId, reelId } = useLocalSearchParams<{
     id: string;
     postId?: string;
     reelId?: string;
   }>();
+  const [selected, select] = useState<Message | null>(null);
+  const input = useRef<React.ComponentRef<typeof GrowingTextInput>>(null);
   const [replying, setReplying] = useState(Boolean(postId || reelId));
   const chat = useChat(id, replying ? postId : undefined, replying ? reelId : undefined);
   const { peer: person, draft, history } = chat;
@@ -93,6 +158,39 @@ export default function ChatScreen() {
     : '';
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
   const messages = [...history.rows].reverse();
+  const { rows, cursor, loading, error: loadError, more } = history;
+  const { setError } = chat;
+  function reveal(target: string, y: number) {
+    list.current?.scrollTo({ y: Math.max(0, y - 72), animated: true });
+    highlightMessage(target);
+    jump(undefined);
+  }
+  useEffect(() => {
+    if (!jumpTarget || loading) return;
+    if (!rows.some((row) => row.id === jumpTarget)) {
+      if (cursor && !loadError) {
+        void more();
+        return;
+      }
+      const frame = requestAnimationFrame(() => {
+        setError(loadError || 'Original message unavailable.');
+        jump(undefined);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const frame = requestAnimationFrame(() => {
+      const y = positions.current.get(jumpTarget);
+      if (y !== undefined) {
+        reveal(jumpTarget, y);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jumpTarget, rows, loading, cursor, loadError, more, setError]);
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => highlightMessage(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [highlight]);
   if (!person)
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -115,8 +213,18 @@ export default function ChatScreen() {
         )}
       </SafeAreaView>
     );
+  function confirmDelete(message: Message) {
+    const title = 'Delete this message for both people?';
+    if (Platform.OS === 'web') {
+      if (window.confirm(title)) void chat.remove(message);
+    } else
+      Alert.alert(title, undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void chat.remove(message) },
+      ]);
+  }
   const send = async () => {
-    if (await chat.send(chat.photo)) setReplying(false);
+    if (await chat.send(chat.busy ? undefined : chat.photo)) setReplying(false);
   };
   const attachPhoto = async () => {
     if (
@@ -125,7 +233,7 @@ export default function ChatScreen() {
     ) {
       Alert.alert(
         'Photo access needed',
-        'Allow SILM to access your photos to share one in this conversation.',
+        'Allow Karaktar to access your photos to share one in this conversation.',
       );
       return;
     }
@@ -182,7 +290,9 @@ export default function ChatScreen() {
           ref={list}
           style={{ flex: 1 }}
           onLayout={showLatest}
-          onContentSizeChange={messages.length <= 40 || chat.busy ? showLatest : undefined}
+          onContentSizeChange={
+            messages.length <= 40 || chat.busy || !history.loading ? showLatest : undefined
+          }
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
           {history.error ? (
@@ -214,14 +324,30 @@ export default function ChatScreen() {
                   <View style={styles.dayLine} />
                 </View>
               )}
-              <View style={[styles.bubbleWrap, message.mine && styles.mineWrap]}>
-                <View
+              <View
+                testID={highlight === message.id ? 'reply-target' : undefined}
+                onLayout={(e) => {
+                  const y = e.nativeEvent.layout.y;
+                  positions.current.set(message.id, y);
+                  if (jumpTarget === message.id) reveal(message.id, y);
+                }}
+                style={[
+                  styles.bubbleWrap,
+                  message.mine && styles.mineWrap,
+                  highlight === message.id && { borderRadius: 16, boxShadow: '0 0 0 3px #D9AE48' },
+                ]}
+              >
+                <Pressable
+                  onLongPress={() => select(message)}
                   style={
                     message.attachments.length
                       ? styles.photoGroup
                       : [styles.bubble, message.mine ? styles.mineBubble : styles.theirBubble]
                   }
                 >
+                  {message.reply_to && (
+                    <ReplyQuote quote={message.reply_to} peer={person.name} jump={jump} />
+                  )}
                   {message.reel_id && <ReelAttachment id={message.reel_id} />}
                   {message.post_id && (
                     <Text
@@ -235,11 +361,15 @@ export default function ChatScreen() {
                   )}
                   {message.story_id && <Text style={styles.bubbleText}>Story reply</Text>}
                   {message.attachments.map((a) => (
-                    <ChatPhoto key={a.url} uri={a.url} onOpen={() => setOpenPhoto(a.url)} />
+                    <ChatPhoto
+                      onHold={() => select(message)}
+                      key={a.url}
+                      uri={a.url}
+                      onOpen={() => setOpenPhoto(a.url)}
+                    />
                   ))}
                   {message.body && (
-                    <CopyableText
-                      fullText={message.body}
+                    <Text
                       style={[
                         styles.bubbleText,
                         captionDirection(message.body),
@@ -247,9 +377,9 @@ export default function ChatScreen() {
                       ]}
                     >
                       {message.body}
-                    </CopyableText>
+                    </Text>
                   )}
-                </View>
+                </Pressable>
                 <Text style={styles.time}>
                   {chatTime(message.created_at)}
                   {message.mine && message.read_at ? ' · Read' : ''}
@@ -260,6 +390,9 @@ export default function ChatScreen() {
           {chat.busy && (
             <View style={[styles.bubbleWrap, styles.mineWrap]} accessibilityLabel="Sending message">
               <View style={chat.photo ? styles.photoGroup : [styles.bubble, styles.mineBubble]}>
+                {chat.sendingQuote && (
+                  <ReplyQuote quote={chat.sendingQuote} peer={person.name} jump={jump} />
+                )}
                 {chat.photo && (
                   <ChatPhoto uri={chat.photo.uri} onOpen={() => setOpenPhoto(chat.photo!.uri)} />
                 )}
@@ -278,7 +411,39 @@ export default function ChatScreen() {
               <Feather name="clock" size={12} color={colors.secondary} style={{ marginTop: 4 }} />
             </View>
           )}
+          {chat.queue.map(({ body, quote }, i) => (
+            <View key={i} style={[styles.bubbleWrap, styles.mineWrap]}>
+              <View style={[styles.bubble, styles.mineBubble]}>
+                {quote && <ReplyQuote quote={quote} peer={person.name} jump={jump} />}
+                <Text style={[styles.bubbleText, captionDirection(body), { color: '#fff' }]}>
+                  {body}
+                </Text>
+              </View>
+              <Text style={styles.time}>Queued</Text>
+            </View>
+          ))}
         </ScrollView>
+        {chat.quote && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingTop: 8,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <ReplyQuote quote={chat.quote} peer={person.name} jump={jump} />
+            </View>
+            <Pressable
+              accessibilityLabel="Cancel reply"
+              onPress={() => chat.setQuote()}
+              style={{ padding: 14 }}
+            >
+              <Feather name="x" size={18} color={colors.secondary} />
+            </Pressable>
+          </View>
+        )}
         {context ? (
           <View
             style={{
@@ -341,6 +506,7 @@ export default function ChatScreen() {
             <Feather name="plus" size={18} color={colors.brand} />
           </Pressable>
           <GrowingTextInput
+            ref={input}
             maxHeight={164}
             autoFocus={!!context}
             value={draft}
@@ -353,7 +519,7 @@ export default function ChatScreen() {
           <Pressable
             accessibilityLabel="Send message"
             onPress={send}
-            disabled={chat.busy || (!draft.trim() && !chat.photo)}
+            disabled={!draft.trim() && (chat.busy || !chat.photo)}
             style={[styles.send, !draft.trim() && !chat.photo && { opacity: 0.45 }]}
           >
             <Feather name="arrow-up" size={17} color="#FFFFFF" />
@@ -365,6 +531,41 @@ export default function ChatScreen() {
           </Text>
         )}
       </KeyboardAvoidingView>
+      {selected && (
+        <ChatActions
+          title={selected.body || 'Attachment'}
+          close={() => select(null)}
+          actions={[
+            {
+              label: 'Reply',
+              icon: 'corner-up-left',
+              run: () => {
+                chat.setQuote({ id: selected.id, mine: selected.mine, body: selected.body });
+                requestAnimationFrame(() => input.current?.focus());
+              },
+            },
+            !!selected.body && {
+              label: 'Copy',
+              icon: 'copy',
+              run: () => void copy(selected.body!),
+            },
+            !!selected.body && {
+              label: 'Share',
+              icon: 'share',
+              run: () =>
+                void Share.share({ message: selected.body! }).catch(() =>
+                  chat.setError('Unable to share.'),
+                ),
+            },
+            selected.mine && {
+              label: 'Delete for everyone',
+              icon: 'trash-2',
+              danger: true,
+              run: () => confirmDelete(selected),
+            },
+          ]}
+        />
+      )}
       <Modal visible={!!openPhoto} animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
         <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#080B09' }}>
           {openPhoto && <SwipePhoto uri={openPhoto} onClose={() => setOpenPhoto(null)} />}

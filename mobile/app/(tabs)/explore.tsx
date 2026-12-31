@@ -1,3 +1,4 @@
+import { LocationLine } from '../../src/components/ui/LocationLine';
 import { captionDirection } from '../../src/localization/captionDirection';
 import { RowsSkeleton, GridSkeleton } from '../../src/components/ui/Skeleton';
 import { useState } from 'react';
@@ -199,6 +200,7 @@ export default function ExploreScreen() {
                     <Text numberOfLines={1} style={styles.resultTitle}>
                       {post.author.name}
                     </Text>
+                    <LocationLine place={post.place} />
                     <Text
                       numberOfLines={2}
                       style={[
@@ -209,10 +211,7 @@ export default function ExploreScreen() {
                     >
                       {post.caption}
                     </Text>
-                    <Text style={styles.resultMeta}>
-                      {post.place ? post.place + ' \u00b7 ' : ''}
-                      {post.likes} likes
-                    </Text>
+                    <Text style={styles.resultMeta}>{post.likes} likes</Text>
                   </View>
                   <Feather name="arrow-up-right" color={colors.brand} size={16} />
                 </Pressable>

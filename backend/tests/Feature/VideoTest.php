@@ -36,6 +36,39 @@ class VideoTest extends TestCase
         }
     }
 
+    public function test_reel_parts_reassemble_a_31_second_video(): void
+    {
+        Queue::fake();
+        Storage::fake('s3');
+        $user = User::factory()->create();
+        $this->withToken($user->createToken('phone')->plainTextToken);
+        $file = tempnam(sys_get_temp_dir(), 'parts');
+        try {
+            (new Process([config('video.encoder'), '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=31', '-c:v', 'libx264', '-f', 'mp4', $file]))->mustRun();
+            $oversize = new UploadedFile($file, 'clip.mp4', 'video/mp4', UPLOAD_ERR_INI_SIZE, true);
+            $this->postJson('/api/v1/media/videos', ['purpose' => 'reel', 'file' => $oversize])->assertStatus(413);
+            $bytes = file_get_contents($file);
+            $this->assertGreaterThan(737280, strlen($bytes));
+            $base = ['upload' => (string) Str::uuid(), 'size' => strlen($bytes)];
+            $url = '/api/v1/media/reel-parts';
+            foreach (str_split($bytes, 737280) as $i => $chunk) {
+                $part = $base + ['offset' => $i * 737280, 'chunk' => base64_encode($chunk)];
+                if ($i === 1) {
+                    $this->postJson($url, array_replace($part, ['upload' => (string) Str::uuid()]))->assertStatus(409);
+                }
+                $response = $this->postJson($url, $part);
+                if ($part['offset'] + strlen($chunk) < strlen($bytes)) {
+                    $response->assertOk()->assertJsonPath('data.offset', $part['offset'] + strlen($chunk));
+                }
+            }
+            $id = $response->assertAccepted()->json('data.id');
+            app()->call([new ProcessVideo($id), 'handle']);
+            $this->getJson('/api/v1/media/'.$id)->assertJsonPath('data.status', 'ready')->assertJsonPath('data.duration_ms', 31000);
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_exact_boundary_with_real_video(): void
     {
         Queue::fake();
@@ -61,6 +94,8 @@ class VideoTest extends TestCase
                 $payload = ['client_id' => Str::uuid(), 'video_id' => $id, 'caption' => 'My #Video'];
                 $reel = $this->postJson('/api/v1/reels', $payload)->assertCreated()->assertJsonPath('data.durationMs', 100000)->json('data.id');
                 $path = '/api/v1/reels/'.$reel;
+                $this->getJson('/api/v1/me/reels')->assertOk()->assertJsonPath('data.0.id', $reel);
+                $this->getJson('/api/v1/users/'.$owner->refresh()->public_id.'/reels')->assertOk()->assertJsonPath('data.0.id', $reel);
                 $this->getJson('/api/v1/reels')->assertJsonPath('data.0.hashtags.0', 'video');
                 $this->patchJson($path, ['caption' => 'Edited'])->assertOk();
                 foreach (['like', 'repost', 'bookmark'] as $action) {

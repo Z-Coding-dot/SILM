@@ -10,21 +10,21 @@ export default function AboutScreen() {
   const styles = useStyles();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title="About SILM" back />
+      <ScreenHeader title="About Karaktar" back />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.brandCard}>
           <Image
-            source={require('../assets/images/logo/Silm-transparent.png')}
+            source={require('../assets/images/logo/Karaktar-transparent.png')}
             contentFit="contain"
             style={styles.logo}
           />
-          <Text style={styles.brand}>SILM</Text>
+          <Text style={styles.brand}>Karaktar</Text>
           <Text style={styles.eyebrow}>A WORLD AT PEACE, PEOPLE CONNECTED.</Text>
         </View>
         <Text style={styles.title}>Connected around the world.</Text>
         <Text style={styles.body}>
-          SILM brings people around the world together. Share everyday moments, discover new places,
-          and stay close to the people who matter to you.
+          Karaktar brings people around the world together. Share everyday moments, discover new
+          places, and stay close to the people who matter to you.
         </Text>
         <View style={styles.mission}>
           <Feather name="heart" size={18} color={colors.brand} />

@@ -2,8 +2,8 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const api = 'http://127.0.0.1:18118/api/v1';
 const origin = 'http://localhost:18117';
-const token = process.env.SILM_TEST_TOKEN;
-const viewer = process.env.SILM_VIEWER_TOKEN;
+const token = process.env.KARAKTAR_TEST_TOKEN;
+const viewer = process.env.KARAKTAR_VIEWER_TOKEN;
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -28,7 +28,7 @@ async function run() {
     const me = await call(token, 'GET', '/me');
     const peer = await call(viewer, 'GET', '/me');
 
-    const caption = 'Morning tea #silmqa';
+    const caption = 'Morning tea #karaktarqa';
     await call(viewer, 'POST', '/posts', { caption, client_id: require('crypto').randomUUID() });
     await page.goto(origin + '/explore', { waitUntil: 'domcontentloaded', timeout: 120000 });
     await text(peer.name).waitFor();
@@ -50,9 +50,9 @@ async function run() {
       await text('All interests').click();
     }
     const search = label('Search people, posts and reels');
-    await search.fill('#silmqa');
+    await search.fill('#karaktarqa');
     await text(caption).waitFor();
-    await text('#silmqa').click();
+    await text('#karaktarqa').click();
     await search.fill(peer.username);
     await text('Follow').click();
     await text('Following').click();
