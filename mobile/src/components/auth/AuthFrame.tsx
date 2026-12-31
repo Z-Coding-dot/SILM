@@ -44,11 +44,11 @@ export function AuthFrame({
         )}
         <View style={styles.brand}>
           <Image
-            source={require('../../../assets/images/logo/Silm-transparent.png')}
+            source={require('../../../assets/images/logo/Karaktar-transparent.png')}
             contentFit="contain"
             style={styles.logo}
           />
-          <Text style={styles.brandText}>SILM</Text>
+          <Text style={styles.brandText}>Karaktar</Text>
         </View>
       </View>
       <Text style={styles.title}>{title}</Text>

@@ -13,7 +13,7 @@ import { request } from '../../src/services/api/client';
 import { dismissNotice, published, usePublication } from '../../src/store/publication';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
@@ -37,6 +37,7 @@ function VideoPreview({ uri }: { uri: string }) {
 
 export default function CreatePostScreen() {
   const colors = useColors();
+  const viewport = useWindowDimensions();
   const styles = useStyles();
   const [postDraft, setPostDraft] = useState('');
   const [reelDraft, setReelDraft] = useState('');
@@ -97,7 +98,7 @@ export default function CreatePostScreen() {
     setError('');
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      alert('Photo access needed', 'Allow SILM to access your photos to add one to a post.');
+      alert('Photo access needed', 'Allow Karaktar to access your photos to add one to a post.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -244,7 +245,7 @@ export default function CreatePostScreen() {
   const chooseVideo = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      alert('Video access needed', 'Allow SILM to access your library to create a Reel.');
+      alert('Video access needed', 'Allow Karaktar to access your library to create a Reel.');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -347,7 +348,12 @@ export default function CreatePostScreen() {
         )}
         {contentType === 'Video reel' ? (
           video ? (
-            <View style={styles.previewWrap}>
+            <View
+              style={[
+                styles.previewWrap,
+                { height: viewport.height, width: viewport.width, marginHorizontal: -21 },
+              ]}
+            >
               <VideoPreview uri={video.uri} />
               {video.durationMs > 0 && (
                 <View pointerEvents="none" style={styles.durationBadge}>
@@ -540,7 +546,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   addPhotoTitle: { color: colors.ink, fontSize: 12, fontWeight: '600' },
   addPhotoSub: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  previewWrap: { height: 260, borderRadius: radius.md, overflow: 'hidden', position: 'relative' },
+  previewWrap: { borderRadius: radius.md, overflow: 'hidden', position: 'relative' },
   preview: { width: '100%', height: '100%' },
   durationBadge: {
     position: 'absolute',

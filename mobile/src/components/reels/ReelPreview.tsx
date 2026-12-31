@@ -1,3 +1,4 @@
+import { LocationLine } from '../ui/LocationLine';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -35,6 +36,7 @@ export function ReelPreview({
         <Text numberOfLines={1} style={styles.name}>
           @{reel.creator.handle}
         </Text>
+        <LocationLine place={reel.place} overlay compact />
         <Text style={styles.views}>{reel.views.toLocaleString()} views</Text>
       </View>
     </Pressable>

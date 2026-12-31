@@ -55,7 +55,7 @@ class ExpoDelivery implements ShouldQueue
                 'reply' => 'Someone replied to your comment.',
                 default => 'You have new activity.',
             };
-            $payload = ['to' => $row->expo_token, 'title' => 'SILM', 'body' => $body, 'data' => ['notification_id' => $this->notification]];
+            $payload = ['to' => $row->expo_token, 'title' => config('app.name'), 'body' => $body, 'data' => ['notification_id' => $this->notification]];
             if (in_array($row->kind, ['message', 'story_reply'], true)) {
                 $payload['sound'] = 'default';
                 $payload['channelId'] = 'messages';

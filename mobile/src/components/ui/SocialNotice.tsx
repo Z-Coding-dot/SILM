@@ -2,8 +2,9 @@ import { createAudioPlayer } from 'expo-audio';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { invalidateChange } from '../../services/api/screenCache';
 import { useLive } from '../../services/api/live';
 import { dismissNotice, usePublication } from '../../store/publication';
 import { useSocialStore } from '../../store/useSocialStore';
@@ -21,7 +22,6 @@ export function SocialNotice() {
   }, []);
   const lastMessage = useRef<string | undefined>(undefined);
   const signed = useSocialStore((s) => s.isAuthenticated);
-  const upload = usePublication((s) => s.reelUpload);
   const notice = usePublication((s) => s.notice);
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -32,6 +32,7 @@ export function SocialNotice() {
       data.id &&
       data.id !== lastMessage.current
     ) {
+      invalidateChange('/conversations/unread');
       lastMessage.current = data.id;
       const chime = player.current;
       if (chime && AppState.currentState === 'active')
@@ -64,61 +65,6 @@ export function SocialNotice() {
     const timer = setTimeout(dismissNotice, 6000);
     return () => clearTimeout(timer);
   }, [signed, notice]);
-  if (signed && upload) {
-    const { label, percent } = upload;
-    return (
-      <View
-        pointerEvents="none"
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={label}
-        accessibilityValue={percent === null ? { text: label } : { min: 0, max: 100, now: percent }}
-        style={{
-          position: 'absolute',
-          top: insets.top + 10,
-          alignSelf: 'center',
-          width: '92%',
-          maxWidth: 430,
-          backgroundColor: colors.surface,
-          borderColor: colors.line,
-          borderWidth: 1,
-          borderRadius: 18,
-          padding: 16,
-          gap: 12,
-          elevation: 6,
-          boxShadow: '0 4px 20px rgba(0,0,0,0.13)',
-        }}
-      >
-        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          {percent === null || percent === 100 ? (
-            <ActivityIndicator color={colors.brand} />
-          ) : (
-            <Feather name="upload-cloud" size={20} color={colors.brand} />
-          )}
-          <Text style={{ flex: 1, color: colors.ink, fontWeight: '600' }}>{label}</Text>
-          {percent !== null && (
-            <Text
-              style={{ color: colors.brandDeep, fontWeight: '700', fontVariant: ['tabular-nums'] }}
-            >
-              {percent}%
-            </Text>
-          )}
-        </View>
-        {percent !== null && (
-          <View style={{ height: 5, borderRadius: 5, backgroundColor: colors.line }}>
-            <View
-              style={{
-                height: 5,
-                borderRadius: 5,
-                backgroundColor: colors.brand,
-                width: (percent + '%') as `${number}%`,
-              }}
-            />
-          </View>
-        )}
-      </View>
-    );
-  }
   if (!signed || !notice) return null;
   const failed = notice.action === 'edit';
   const item = notice.action === 'activity' ? '' : notice.kind === 'reel' ? 'Reel' : 'post';

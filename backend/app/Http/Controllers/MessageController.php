@@ -32,6 +32,15 @@ class MessageController extends Controller
         return $this->show($request, $thread, $row->id)->response()->setStatusCode($row->wasRecentlyCreated ? 201 : 200);
     }
 
+    public function destroy(Request $request, Conversation $thread, string $message)
+    {
+        $row = $thread->messages()->where('user_id', $request->user()->id)->findOrFail($message);
+        $row->delete();
+        event(new ThreadEvent($thread->id, 'message.deleted', ['id' => $message]));
+
+        return response()->noContent();
+    }
+
     public function read(Request $request, Conversation $thread)
     {
         $id = $request->validate(['message_id' => 'required|uuid'])['message_id'];

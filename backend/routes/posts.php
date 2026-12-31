@@ -16,6 +16,7 @@ Route::controller(PostController::class)->group(function () {
         Route::get('me/posts', 'index')->name('posts.mine');
         Route::get('me/bookmarks', 'index')->name('posts.bookmarks');
         Route::get('me/reposts', 'index')->name('posts.reposts');
+        Route::post('posts/{post}/views', 'view');
         Route::post('posts', 'store');
         Route::patch('posts/{post}', 'update');
         Route::delete('posts/{post}', 'destroy');
@@ -47,6 +48,7 @@ Route::controller(PostCommentController::class)->group(function () {
     });
 });
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('media/reel-parts', [VideoController::class, 'part'])->name('reel.part');
     Route::post('media/videos', [VideoController::class, 'store'])->middleware('throttle:5,1');
     Route::get('media/{media}', [VideoController::class, 'show'])->whereUuid('media');
 });

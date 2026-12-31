@@ -58,8 +58,8 @@ export default function RootLayout() {
       Appearance.setColorScheme(appearance === 'system' ? 'auto' : appearance);
     if (Platform.OS === 'web') {
       const root = document.documentElement;
-      if (appearance === 'system') delete root.dataset.silmTheme;
-      else root.dataset.silmTheme = appearance;
+      if (appearance === 'system') delete root.dataset.karaktarTheme;
+      else root.dataset.karaktarTheme = appearance;
     }
   }, [appearance]);
   const activeScheme = appearance === 'system' ? colorScheme : appearance;
@@ -102,6 +102,14 @@ export default function RootLayout() {
           <Stack.Screen name="messages/index" />
           <Stack.Screen name="messages/[id]" />
           <Stack.Screen name="post/[id]" />
+          <Stack.Screen
+            name="post-comments"
+            options={{
+              presentation: 'transparentModal',
+              animation: reduced ? 'none' : 'slide_from_bottom',
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
           <Stack.Screen name="post/image" options={{ presentation: 'fullScreenModal', ...fade }} />
           <Stack.Screen name="terms" />
           <Stack.Screen name="user/[id]" />

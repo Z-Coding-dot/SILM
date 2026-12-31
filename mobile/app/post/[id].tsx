@@ -1,9 +1,12 @@
+import { LocationLine } from '../../src/components/ui/LocationLine';
+import { CommentKeyboardView } from '../../src/components/ui/CommentKeyboardView';
+import { useCommentQueue } from '../../src/services/api/commentQueue';
 import { SendingPreview } from '../../src/components/ui/SendingPreview';
 import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
 import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
 import { Loader } from '../../src/components/ui/Loader';
 import { RowsSkeleton, PostSkeleton } from '../../src/components/ui/Skeleton';
-import { tokenStore } from '../../src/services/api/token';
+import { reactTo, toggleComment } from '../../src/services/api/reactions';
 import { Connections } from '../../src/components/Connections';
 import { ManageComment } from '../../src/components/ManageComment';
 import { PostCaption } from '../../src/components/PostCaption';
@@ -14,7 +17,6 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   Share,
@@ -34,6 +36,13 @@ import { type PostRow, type CommentRow, usePages, toPost } from '../../src/servi
 import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 
 export default function PostDetailScreen() {
+  return (
+    <CommentKeyboardView>
+      <PostContent />
+    </CommentKeyboardView>
+  );
+}
+export function PostContent({ modal = false }: { modal?: boolean }) {
   const colors = useColors();
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,16 +51,29 @@ export default function PostDetailScreen() {
   const path = '/posts/' + encodeURIComponent(id);
   const [row, setRow] = useState<PostRow | null>(() => readScreen<PostRow>(path, true) ?? null);
   const [error, setError] = useState('');
-  const [posting, setPosting] = useState('');
+  const { pending: posting, submit: enqueue } = useCommentQueue();
   const [commentError, setCommentError] = useState('');
   const [attempt, retry] = useState(0);
+  const signed = useSocialStore((s) => s.isAuthenticated);
   const avatar = useSocialStore((state) => state.avatarUri);
   const [parent, setParent] = useState<string | null>(null);
-  const pending = useRef({ key: '', uuid: '' });
-  const commentLock = useRef(false);
   const lock = useRef(false);
   const page = usePages<CommentRow>(path + '/comments');
   const comments = page.rows;
+  useFocusEffect(
+    useCallback(() => {
+      if (!signed || row?.id !== id || row?.owned) return;
+      let active = true;
+      void request<{ data: { views: number } }>(path + '/views', { method: 'POST' })
+        .then(({ data }) => {
+          if (active) setRow((old) => old && { ...old, views: data.views });
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, [signed, id, row?.id, row?.owned, path]),
+  );
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   useFocusEffect(
     useCallback(() => {
@@ -103,14 +125,13 @@ export default function PostDetailScreen() {
       </SafeAreaView>
     );
   const post = toPost(row);
-  const run = async (fn: () => Promise<void>, fail = setError, preview = '') => {
-    const guard = preview ? commentLock : lock;
+  const run = async (fn: () => Promise<void>, fail = setError) => {
+    const guard = lock;
     if (guard.current) return;
     guard.current = true;
-    if (preview) setPosting(preview);
     fail('');
     try {
-      if (!(await tokenStore.read())) {
+      if (!signed) {
         router.push('/(auth)/sign-in');
         return;
       }
@@ -118,7 +139,6 @@ export default function PostDetailScreen() {
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Try again.');
     } finally {
-      if (preview) setPosting('');
       guard.current = false;
     }
   };
@@ -126,11 +146,12 @@ export default function PostDetailScreen() {
     run(async () => {
       switch (action) {
         case 'bookmark':
-          await request(path + '/bookmark', { method: row.saved ? 'DELETE' : 'PUT' });
-          setRow((old) => old && { ...old, saved: !row.saved });
+          await reactTo(path, 'bookmark', row, (patch) =>
+            setRow((old) => old && { ...old, ...patch }),
+          );
           break;
         case 'share': {
-          const message = post.author.name + ': ' + post.caption + '\nsilm://post/' + post.id;
+          const message = post.author.name + ': ' + post.caption + '\nkaraktar://post/' + post.id;
           if (Platform.OS === 'web' && !navigator.share) {
             await navigator.clipboard.writeText(message);
             setError('Copied to clipboard.');
@@ -166,242 +187,247 @@ export default function PostDetailScreen() {
           break;
       }
     });
+
   const submit = () =>
-    run(
-      async () => {
-        const body = draft.trim();
-        if (!body) return;
-        const key = JSON.stringify([id, parent, body]);
-        if (pending.current.key !== key) pending.current = { key, uuid: randomUUID() };
-        const { data } = await request<{ data: CommentRow }>(path + '/comments', {
-          method: 'POST',
-          body: { body, parent_id: parent, client_id: pending.current.uuid },
-        });
-        pending.current.key = '';
-        page.setRows((old) => [data, ...old.filter((x) => x.id !== data.id)]);
-        setRow((old) => old && { ...old, comments: old.comments + 1 });
+    enqueue(
+      path,
+      draft.trim(),
+      parent,
+      () => {
         setDraft('');
         setParent(null);
       },
+      (data) => {
+        page.setRows((old) => [data, ...old.filter((c) => c.id !== data.id)]);
+        setRow((old) => old && { ...old, comments: old.comments + 1 });
+      },
+      () => {
+        setDraft((old) => [draft.trim(), old].filter(Boolean).join('\n'));
+      },
       setCommentError,
-      draft.trim(),
     );
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'web' ? undefined : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 4 : 0}
-      >
-        <View style={styles.header}>
-          <Pressable onPress={back} accessibilityLabel="Go back" style={styles.back}>
-            <Feather name="arrow-left" size={19} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.heading}>Conversation</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More post options"
-            onPress={() => setOptionsOpen(true)}
-            style={styles.back}
-          >
-            <Feather name="more-horizontal" size={21} color={colors.ink} />
-          </Pressable>
-        </View>
-        <PostOptions
-          visible={optionsOpen}
-          post={post}
-          saved={row.saved}
-          remote={{ ...row, act }}
-          onSave={() => act('bookmark')}
-          onClose={() => setOptionsOpen(false)}
-          onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+    <SafeAreaView style={styles.safe} edges={modal ? ['bottom'] : ['top', 'bottom']}>
+      {modal && (
+        <View
+          style={{
+            alignSelf: 'center',
+            backgroundColor: colors.line,
+            width: 40,
+            height: 4,
+            borderRadius: 3,
+            marginTop: 9,
+          }}
         />
-        {!!error && <Text style={styles.emptyText}>{error}</Text>}
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      )}
+      <View style={styles.header}>
+        <Pressable
+          onPress={back}
+          accessibilityLabel={modal ? 'Close comments' : 'Go back'}
+          style={styles.back}
         >
+          <Feather name={modal ? 'x' : 'arrow-left'} size={19} color={colors.ink} />
+        </Pressable>
+        <Text style={styles.heading}>{modal ? 'Comments' : 'Conversation'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="More post options"
+          onPress={() => setOptionsOpen(true)}
+          style={styles.back}
+        >
+          <Feather name="more-horizontal" size={21} color={colors.ink} />
+        </Pressable>
+      </View>
+      <PostOptions
+        visible={optionsOpen}
+        post={post}
+        saved={row.saved}
+        remote={{ ...row, act }}
+        onSave={() => act('bookmark')}
+        onClose={() => setOptionsOpen(false)}
+        onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+      />
+      {!!error && <Text style={styles.emptyText}>{error}</Text>}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        style={{ flex: 1, minHeight: 0 }}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View ${post.author.name}'s profile`}
+          onPress={() =>
+            row.owned
+              ? router.navigate('/(tabs)/profile')
+              : router.push({ pathname: '/user/[id]', params: { id: post.author.id } })
+          }
+          style={styles.author}
+        >
+          <Avatar uri={post.author.avatar} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={[styles.name, modal && { fontSize: 15 }]}>
+              {post.author.name}
+            </Text>
+            <LocationLine place={post.place} time={post.time} />
+          </View>
+        </Pressable>
+        {!!post.image && (
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`View ${post.author.name}'s profile`}
+            accessibilityRole="imagebutton"
+            accessibilityLabel="Open post photo"
             onPress={() =>
-              row.owned
-                ? router.navigate('/(tabs)/profile')
-                : router.push({ pathname: '/user/[id]', params: { id: post.author.id } })
+              router.push({
+                pathname: '/post/image',
+                params: { postId: post.id },
+              })
             }
-            style={styles.author}
           >
-            <Avatar uri={post.author.avatar} size={40} />
-            <View>
-              <Text style={styles.name}>{post.author.name}</Text>
-              <Text style={styles.meta}>
-                {[post.place, post.time].filter(Boolean).join(' \u00b7 ')}
-              </Text>
-            </View>
+            <Image
+              source={{ uri: post.image }}
+              contentFit="cover"
+              style={[
+                styles.image as ImageStyle,
+                post.photoRatio ? { aspectRatio: post.photoRatio } : { height: 260 },
+              ]}
+            />
           </Pressable>
-          {!!post.image && (
-            <Pressable
-              accessibilityRole="imagebutton"
-              accessibilityLabel="Open post photo"
-              onPress={() =>
-                router.push({
-                  pathname: '/post/image',
-                  params: { postId: post.id },
-                })
-              }
-            >
-              <Image
-                source={{ uri: post.image }}
-                contentFit="cover"
-                style={[
-                  styles.image as ImageStyle,
-                  post.photoRatio ? { aspectRatio: post.photoRatio } : { height: 260 },
-                ]}
-              />
-            </Pressable>
-          )}
-          <PostCaption post={post} />
+        )}
+        <PostCaption post={post} />
+        {!modal && (
           <Text style={styles.section} onPress={() => showLikes(true)}>
-            Likes · {post.likes}
-          </Text>
-          {likesOpen && (
-            <Connections title="Likes" path={path + '/likes'} close={() => showLikes(false)} />
-          )}
-          <Text style={styles.section}>Comments · {post.comments}</Text>
-          {comments.length ? (
-            comments.map((comment) => (
-              <View key={comment.id} style={styles.comment}>
-                <Avatar uri={comment.author.avatar ?? ''} size={33} />
-                <ManageComment
-                  item={comment}
-                  onReply={() => {
-                    setParent(comment.id);
-                    setDraft(`@${comment.author.handle} `);
-                    inputRef.current?.focus();
-                  }}
-                  onChange={(saved) => {
-                    if (saved)
-                      page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c)));
-                    else {
-                      if (parent === comment.id) {
-                        setParent(null);
-                        setDraft('');
-                      }
-                      void page.refresh();
-                      retry((v) => v + 1);
-                    }
-                  }}
-                />
-                <CommentHeart
-                  id={comment.id}
-                  active={comment.liked}
-                  onToggle={() =>
-                    run(async () => {
-                      await request('/comments/' + comment.id + '/like', {
-                        method: comment.liked ? 'DELETE' : 'PUT',
-                      });
-                      page.setRows((old) =>
-                        old.map((x) => (x.id === comment.id ? { ...x, liked: !x.liked } : x)),
-                      );
-                    })
-                  }
-                />
-              </View>
-            ))
-          ) : page.loading || page.error ? null : (
-            <View style={styles.empty}>
-              <Feather name="message-circle" size={20} color={colors.brand} />
-              <Text style={styles.emptyText}>Start a kind conversation.</Text>
-            </View>
-          )}
-          {page.loading ? (
-            comments.length ? (
-              <Loader />
-            ) : (
-              <RowsSkeleton count={3} />
-            )
-          ) : page.cursor || page.error ? (
-            <Pressable onPress={page.more}>
-              <Text style={styles.emptyText}>{page.error || 'More comments'}</Text>
-            </Pressable>
-          ) : null}
-        </ScrollView>
-        {parent && (
-          <Pressable
-            onPress={() => {
-              setParent(null);
-              setDraft('');
-            }}
-          >
-            <Text style={styles.emptyText}>Cancel reply</Text>
-          </Pressable>
-        )}
-        <SendingPreview body={posting} />
-        <View style={styles.composer}>
-          <Avatar uri={avatar} size={32} />
-          <GrowingTextInput
-            minHeight={38}
-            maxHeight={118}
-            ref={inputRef}
-            editable={!posting}
-            value={posting ? '' : draft}
-            onChangeText={(value) => {
-              setCommentError('');
-              setDraft(value);
-            }}
-            accessibilityLabel="Comment"
-            placeholder="Add a thoughtful comment…"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            maxLength={300}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Add an emoji"
-            onPress={() => setEmojiPickerOpen((open) => !open)}
-            style={styles.emojiButton}
-          >
-            <Feather name="smile" size={18} color={colors.secondary} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Send comment"
-            accessibilityRole="button"
-            hitSlop={7}
-            onPress={submit}
-            disabled={!!posting || !draft.trim()}
-            style={[styles.send, !draft.trim() && { opacity: 0.4 }]}
-          >
-            <Feather name="arrow-up" size={17} color="#FFFFFF" />
-          </Pressable>
-        </View>
-        {!!commentError && (
-          <Text
-            accessibilityRole="alert"
-            style={{ color: colors.fieldError, paddingHorizontal: 16 }}
-          >
-            {commentError}
+            Likes · {post.likes} Views · {post.views ?? 0}
           </Text>
         )}
-        {emojiPickerOpen && (
-          <View style={styles.emojiPicker}>
-            {['😊', '❤️', '👏', '✨', '🙏', '🌿'].map((emoji) => (
-              <Pressable
-                key={emoji}
-                accessibilityLabel={`Add ${emoji}`}
-                onPress={() => {
-                  setDraft((value) => `${value}${emoji}`);
-                  setEmojiPickerOpen(false);
+        {likesOpen && (
+          <Connections title="Likes" path={path + '/likes'} close={() => showLikes(false)} />
+        )}
+        <Text style={styles.section}>Comments · {post.comments + posting.length}</Text>
+        {comments.length ? (
+          comments.map((comment) => (
+            <View key={comment.id} style={styles.comment}>
+              <Avatar uri={comment.author.avatar ?? ''} size={33} />
+              <ManageComment
+                item={comment}
+                onReply={() => {
+                  setParent(comment.id);
+                  setDraft(`@${comment.author.handle} `);
+                  inputRef.current?.focus();
                 }}
-                style={styles.emojiOption}
-              >
-                <Text style={styles.emoji}>{emoji}</Text>
-              </Pressable>
-            ))}
+                onChange={(saved) => {
+                  if (saved) page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c)));
+                  else {
+                    if (parent === comment.id) {
+                      setParent(null);
+                      setDraft('');
+                    }
+                    void page.refresh();
+                    retry((v) => v + 1);
+                  }
+                }}
+              />
+              <CommentHeart
+                id={comment.id}
+                active={comment.liked}
+                onToggle={() =>
+                  toggleComment('/comments/' + comment.id + '/like', comment.liked, (liked) =>
+                    page.setRows((old) =>
+                      old.map((c) => (c.id === comment.id ? { ...c, liked } : c)),
+                    ),
+                  ).catch((e) => setError(e.message))
+                }
+              />
+            </View>
+          ))
+        ) : page.loading || page.error ? null : (
+          <View style={styles.empty}>
+            <Feather name="message-circle" size={20} color={colors.brand} />
+            <Text style={styles.emptyText}>Start a kind conversation.</Text>
           </View>
         )}
-      </KeyboardAvoidingView>
+        {page.loading ? (
+          comments.length ? (
+            <Loader />
+          ) : (
+            <RowsSkeleton count={3} />
+          )
+        ) : page.cursor || page.error ? (
+          <Pressable onPress={page.more}>
+            <Text style={styles.emptyText}>{page.error || 'More comments'}</Text>
+          </Pressable>
+        ) : null}
+        {posting.map((item) => (
+          <SendingPreview key={item.id} body={item.body} />
+        ))}
+      </ScrollView>
+      {parent && (
+        <Pressable
+          onPress={() => {
+            setParent(null);
+            setDraft('');
+          }}
+        >
+          <Text style={styles.emptyText}>Cancel reply</Text>
+        </Pressable>
+      )}
+      <View style={styles.composer}>
+        <Avatar uri={avatar} size={32} />
+        <GrowingTextInput
+          minHeight={38}
+          maxHeight={118}
+          ref={inputRef}
+          value={draft}
+          onChangeText={(value) => {
+            setCommentError('');
+            setDraft(value);
+          }}
+          accessibilityLabel="Comment"
+          placeholder="Add a thoughtful comment…"
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+          maxLength={300}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add an emoji"
+          onPress={() => setEmojiPickerOpen((open) => !open)}
+          style={styles.emojiButton}
+        >
+          <Feather name="smile" size={18} color={colors.secondary} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Send comment"
+          accessibilityRole="button"
+          hitSlop={7}
+          onPress={submit}
+          disabled={!draft.trim()}
+          style={[styles.send, !draft.trim() && { opacity: 0.4 }]}
+        >
+          <Feather name="arrow-up" size={17} color="#FFFFFF" />
+        </Pressable>
+      </View>
+      {!!commentError && (
+        <Text accessibilityRole="alert" style={{ color: colors.fieldError, paddingHorizontal: 16 }}>
+          {commentError}
+        </Text>
+      )}
+      {emojiPickerOpen && (
+        <View style={styles.emojiPicker}>
+          {['😊', '❤️', '👏', '✨', '🙏', '🌿'].map((emoji) => (
+            <Pressable
+              key={emoji}
+              accessibilityLabel={`Add ${emoji}`}
+              onPress={() => {
+                setDraft((value) => `${value}${emoji}`);
+                setEmojiPickerOpen(false);
+              }}
+              style={styles.emojiOption}
+            >
+              <Text style={styles.emoji}>{emoji}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -427,7 +453,6 @@ const useStyles = createThemedStyles((colors) => ({
   content: { paddingHorizontal: 16, paddingBottom: 22 },
   author: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, marginBottom: 11 },
   name: { color: colors.ink, fontSize: 11, fontWeight: '600' },
-  meta: { color: colors.muted, fontSize: 9, marginTop: 2 },
   image: { width: '100%', borderRadius: radius.lg },
   section: { color: colors.ink, fontSize: 14, fontWeight: '600', marginTop: 24, marginBottom: 5 },
   comment: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11 },

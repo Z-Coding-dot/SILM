@@ -7,7 +7,7 @@ async function run() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(45000);
   const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).last();
-  const token = process.env.SILM_TEST_TOKEN;
+  const token = process.env.KARAKTAR_TEST_TOKEN;
   try {
     await page.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), token);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 150000 });
@@ -77,7 +77,7 @@ async function run() {
     viewer.setDefaultTimeout(45000);
     await viewer.addInitScript(
       (t) => sessionStorage.setItem('silm.session.v1', t),
-      process.env.SILM_VIEWER_TOKEN,
+      process.env.KARAKTAR_VIEWER_TOKEN,
     );
     const action = (name) => viewer.getByLabel(name, { exact: true }).last();
     const viewed = viewer.waitForResponse(

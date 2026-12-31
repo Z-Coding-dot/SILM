@@ -23,7 +23,7 @@ class BrowserIdentity
     public function begin(string $provider, bool $web, IdentityVerifier $verifier): array
     {
         $cfg = $this->settings($provider);
-        $return = $web ? config('identity.web_return') : 'silm://identity';
+        $return = $web ? config('identity.web_return') : 'karaktar://identity';
         abort_unless(! $web || (is_string($return) && str_starts_with($return, 'https://')), 503);
         $state = Str::random(64);
         $proof = Str::random(64);

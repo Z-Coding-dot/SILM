@@ -24,11 +24,11 @@ export default function AuthWelcomeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.brandBlock}>
           <Image
-            source={require('../../assets/images/logo/Silm-transparent.png')}
+            source={require('../../assets/images/logo/Karaktar-transparent.png')}
             contentFit="contain"
             style={styles.logo}
           />
-          <Text style={styles.brand}>SILM</Text>
+          <Text style={styles.brand}>Karaktar</Text>
           <Text style={styles.tagline}>A World at Peace, People Connected.</Text>
         </View>
         <Text style={styles.title}>Find your people.</Text>
@@ -140,7 +140,7 @@ export default function AuthWelcomeScreen() {
           }}
           style={styles.explore}
         >
-          <Text style={styles.exploreText}>Explore SILM first</Text>
+          <Text style={styles.exploreText}>Explore Karaktar first</Text>
           <Feather name="arrow-right" size={14} color={colors.brand} />
         </Pressable>
       </ScrollView>

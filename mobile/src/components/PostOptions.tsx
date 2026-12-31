@@ -234,7 +234,7 @@ export function PostOptions(props: Props) {
                         ? reel
                           ? 'Delete this reel? This cannot be undone.'
                           : 'Delete this post and its comments? This cannot be undone.'
-                        : 'Send this report to SILM for review.'}
+                        : 'Send this report to Karaktar for review.'}
                     </Text>
                   )}
                   <Pressable

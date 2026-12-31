@@ -12,7 +12,9 @@ class ActivityController extends Controller
 {
     private function inbox(Request $request)
     {
-        return DB::table('notifications')->where('user_id', $request->user()->id)->whereIn('actor_id', User::visibleTo($request->user())->select('id'));
+        return DB::table('notifications')->where('user_id', $request->user()->id)
+            ->whereNotIn('kind', ['message', 'story_reply'])
+            ->whereIn('actor_id', User::visibleTo($request->user())->select('id'));
     }
 
     public function index(Request $request)

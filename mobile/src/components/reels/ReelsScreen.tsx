@@ -1,3 +1,5 @@
+import { LocationLine } from '../ui/LocationLine';
+import { CommentKeyboardView } from '../ui/CommentKeyboardView';
 import { SendingPreview } from '../ui/SendingPreview';
 import { GrowingTextInput } from '../ui/GrowingTextInput';
 import { captionDirection } from '../../localization/captionDirection';
@@ -21,11 +23,9 @@ import {
   Alert,
   AppState,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -77,7 +77,7 @@ function ReelSlide({
   dragStart: SharedValue<number>;
   active: boolean;
   muted: boolean;
-  update: (patch: Partial<Reel>, creator?: boolean) => void;
+  update: (patch: Partial<Reel> | ((current: Reel) => Partial<Reel>), creator?: boolean) => void;
   onToggleMute: () => void;
   onDismiss: () => void;
 }) {
@@ -111,7 +111,14 @@ function ReelSlide({
   const playbackError = status === 'error';
   const { reposted, likes, liked, saved } = reel;
   const [likesOpen, showLikes] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheet, setSheet] = useState<'comments' | 'details' | null>(null);
+  const sheetOpen = sheet !== null;
+  const details = sheet === 'details';
+  const openCreator = () => {
+    setSheet(null);
+    if (reel.owned) router.navigate('/(tabs)/profile');
+    else router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } });
+  };
   const {
     act,
     draft,
@@ -160,11 +167,9 @@ function ReelSlide({
   };
   const progress = useSharedValue(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const description = reel.place ? reel.place + ' \u00b7 ' + reel.caption : reel.caption;
-  const direction = captionDirection(reel.caption || reel.place);
+  const description = reel.caption?.trim() ?? '';
+  const direction = captionDirection(description);
   const longCaption = description.length > 90 || description.includes('\n');
-  const toggleDescription = () => setExpanded((value) => !value);
   useEffect(() => {
     if (!active || !playing || sheetOpen || optionsOpen) return;
     const started = Date.now();
@@ -225,14 +230,16 @@ function ReelSlide({
   return (
     <View style={[styles.page, { height }]}>
       <BlurTargetView pointerEvents="none" ref={blurTarget} style={StyleSheet.absoluteFill}>
-        <VideoView
-          surfaceType="textureView"
-          player={player}
-          style={styles.video}
-          contentFit="cover"
-          nativeControls={false}
-        />
-        {buffering && !!reel.thumbnailUri && (
+        {!details && (
+          <VideoView
+            surfaceType="textureView"
+            player={player}
+            style={styles.video}
+            contentFit="cover"
+            nativeControls={false}
+          />
+        )}
+        {(buffering || details) && !!reel.thumbnailUri && (
           <Image
             source={{ uri: reel.thumbnailUri }}
             contentFit="cover"
@@ -315,30 +322,24 @@ function ReelSlide({
         >
           <View style={styles.creatorRow}>
             <Pressable
-              onPress={() =>
-                reel.owned
-                  ? router.navigate('/(tabs)/profile')
-                  : router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } })
-              }
+              style={styles.authorLink}
+              onPress={openCreator}
+              accessibilityLabel={'View profile of ' + reel.creator.name}
             >
               <Avatar uri={reel.creator.avatar} size={39} />
-            </Pressable>
-            <Pressable
-              style={styles.creatorInfo}
-              onPress={() =>
-                reel.owned
-                  ? router.navigate('/(tabs)/profile')
-                  : router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } })
-              }
-            >
-              <Text numberOfLines={1} style={[styles.username, { flexShrink: 1 }]}>
-                @{reel.creator.handle}
-              </Text>
-              {reel.creator.verified && (
-                <View style={styles.verified} accessible accessibilityLabel="Verified account">
-                  <Feather name="check" size={10} color="#FFF" />
+              <View style={styles.creatorInfo}>
+                <View style={styles.nameRow}>
+                  <Text numberOfLines={1} style={[styles.username, { flexShrink: 1 }]}>
+                    @{reel.creator.handle}
+                  </Text>
+                  {reel.creator.verified && (
+                    <View style={styles.verified} accessible accessibilityLabel="Verified account">
+                      <Feather name="check" size={10} color="#fff" />
+                    </View>
+                  )}
                 </View>
-              )}
+                <LocationLine place={reel.place} overlay />
+              </View>
             </Pressable>
             {!reel.owned && (
               <Pressable onPress={onFollow} style={styles.follow}>
@@ -352,45 +353,45 @@ function ReelSlide({
               </Pressable>
             )}
           </View>
-          {expanded ? (
-            <ScrollView
-              nestedScrollEnabled
-              style={[styles.description, { maxHeight: height * 0.38 }]}
+          <View
+            style={{
+              alignSelf: 'flex-start',
+              flexDirection: 'row',
+              gap: 5,
+              alignItems: 'center',
+              backgroundColor: 'rgba(0,0,0,0.48)',
+              paddingVertical: 3,
+              paddingHorizontal: 8,
+              borderRadius: 14,
+              marginVertical: 4,
+            }}
+          >
+            <Feather name="eye" color="#fff" size={13} />
+            <Text
+              style={{
+                fontWeight: '600',
+                fontSize: 12,
+                color: '#fff',
+                textShadowColor: '#000',
+                textShadowRadius: 4,
+              }}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Collapse reel description"
-                accessibilityState={{ expanded }}
-                onPress={toggleDescription}
-              >
-                <Text style={[styles.caption, direction]}>{description}</Text>
-              </Pressable>
-            </ScrollView>
-          ) : longCaption ? (
+              {compact.format(reel.views ?? 0)} views
+            </Text>
+          </View>
+          {!!description && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Expand reel description"
-              accessibilityState={{ expanded }}
-              onPress={toggleDescription}
+              accessibilityLabel="Open reel description and comments"
+              onPress={() => setSheet('details')}
+              style={{ paddingVertical: 4 }}
             >
               <Text numberOfLines={2} style={[styles.caption, direction]}>
                 {description}
               </Text>
-            </Pressable>
-          ) : (
-            <Text style={[styles.caption, direction]}>{description}</Text>
-          )}
-          {longCaption && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              onPress={toggleDescription}
-              hitSlop={{ bottom: 4, right: 10 }}
-              style={{ alignSelf: 'flex-start' }}
-            >
-              <Text style={[styles.caption, { fontWeight: '700', paddingTop: 4 }]}>
-                {expanded ? 'Less' : 'More'}
-              </Text>
+              {longCaption && (
+                <Text style={[styles.caption, { fontWeight: '700' }, direction]}>More</Text>
+              )}
             </Pressable>
           )}
           <Text numberOfLines={1} style={styles.audio}>
@@ -432,8 +433,8 @@ function ReelSlide({
           <Action
             icon="message-circle"
             label="Comments"
-            count={reel.comments}
-            onPress={() => setSheetOpen(true)}
+            count={reel.comments + posting.length}
+            onPress={() => setSheet('comments')}
           />
           <RepostButton video active={reposted} onPress={() => act('repost')} />
           {!reel.owned && (
@@ -506,23 +507,85 @@ function ReelSlide({
         transparent
         visible={sheetOpen}
         animationType="slide"
-        onRequestClose={() => setSheetOpen(false)}
+        onRequestClose={() => setSheet(null)}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setSheetOpen(false)} />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <Pressable style={styles.modalBackdrop} onPress={() => setSheet(null)} />
+        <CommentKeyboardView
           style={{ flex: 1, justifyContent: 'flex-end' }}
           pointerEvents="box-none"
         >
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { height: height * (details ? 0.91 : 0.62) }]}>
             <View style={styles.sheetHandle} />
-            <Pressable accessibilityLabel="Close comments" onPress={() => setSheetOpen(false)}>
-              <Text style={styles.sheetTitle}>Comments · {reel.comments} ×</Text>
+            <Pressable accessibilityLabel="Close comments" onPress={() => setSheet(null)}>
+              <Text style={styles.sheetTitle}>
+                {details ? 'Reel' : 'Comments · ' + (reel.comments + posting.length)} ×
+              </Text>
             </Pressable>
             {!!error && <Text style={styles.noComments}>{error}</Text>}
             <FlatList
               keyboardShouldPersistTaps="handled"
               style={{ flex: 1 }}
+              ListHeaderComponent={
+                <>
+                  {details && (
+                    <View style={{ gap: 12 }}>
+                      <Pressable
+                        style={styles.authorLink}
+                        onPress={openCreator}
+                        accessibilityLabel={'Open profile of ' + reel.creator.name}
+                      >
+                        <Avatar uri={reel.creator.avatar} size={40} />
+                        <View style={styles.creatorInfo}>
+                          <Text
+                            style={{ color: colors.ink, fontSize: 15, fontWeight: '700' }}
+                            numberOfLines={1}
+                          >
+                            {reel.creator.name || '@' + reel.creator.handle}
+                          </Text>
+                          <LocationLine place={reel.place} />
+                        </View>
+                      </Pressable>
+                      <View
+                        style={{
+                          width: '100%',
+                          height: Math.min(400, height * 0.41),
+                          borderRadius: 16,
+                          overflow: 'hidden',
+                          backgroundColor: '#080a09',
+                        }}
+                      >
+                        <VideoView
+                          player={player}
+                          surfaceType="textureView"
+                          style={styles.video}
+                          contentFit="contain"
+                          nativeControls
+                        />
+                      </View>
+                      <Text
+                        selectable
+                        style={[{ color: colors.ink, fontSize: 15, lineHeight: 22 }, direction]}
+                      >
+                        {description}
+                      </Text>
+                      <Text
+                        style={{
+                          color: colors.ink,
+                          fontWeight: '700',
+                          paddingTop: 14,
+                          borderTopWidth: StyleSheet.hairlineWidth,
+                          borderColor: colors.line,
+                        }}
+                      >
+                        Comments · {reel.comments + posting.length}
+                      </Text>
+                    </View>
+                  )}
+                  {posting.map((item) => (
+                    <SendingPreview key={item.id} body={item.body} />
+                  ))}
+                </>
+              }
               data={page.rows}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.commentList}
@@ -582,15 +645,13 @@ function ReelSlide({
                 <Text style={{ color: colors.brand }}>Cancel reply</Text>
               </Pressable>
             )}
-            <View style={{ marginBottom: insets.bottom + 20 }}>
-              <SendingPreview body={posting} />
+            <View style={{ marginBottom: Math.max(insets.bottom, 8) }}>
               <View style={styles.composer}>
                 <GrowingTextInput
                   ref={commentInput}
                   minHeight={36}
                   maxHeight={116}
-                  editable={!posting}
-                  value={posting ? '' : draft}
+                  value={draft}
                   onChangeText={(value) => {
                     setCommentError('');
                     setDraft(value);
@@ -610,7 +671,7 @@ function ReelSlide({
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
-                  disabled={!!posting || !draft.trim()}
+                  disabled={!draft.trim()}
                   onPress={submit}
                 >
                   <Feather name="arrow-up-circle" size={23} color={colors.brand} />
@@ -623,7 +684,7 @@ function ReelSlide({
               )}
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </CommentKeyboardView>
       </Modal>
     </View>
   );
@@ -719,7 +780,7 @@ export function ReelsScreen({ initialId, inTab = false }: { initialId?: string; 
           setRows((old) =>
             old.map((r) =>
               (creator ? r.creator.id === item.creator.id : r.id === item.id)
-                ? { ...r, ...patch }
+                ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) }
                 : r,
             ),
           )
@@ -900,7 +961,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingRight: 6,
   },
   creatorRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 },
-  creatorInfo: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  authorLink: { flexDirection: 'row', gap: 9, alignItems: 'center', flexShrink: 1 },
+  creatorInfo: { flexShrink: 1, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   verified: {
     width: 14,
     height: 14,
@@ -910,12 +973,12 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
   },
   username: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  caption: { color: '#FFF', fontSize: 12, lineHeight: 17 },
-  description: {
-    backgroundColor: 'rgba(0,0,0,0.64)',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  caption: {
+    color: '#FFF',
+    fontSize: 13,
+    lineHeight: 18,
+    textShadowColor: '#0009',
+    textShadowRadius: 4,
   },
   audio: { color: '#F7F7F7', fontSize: 10, marginTop: 6 },
   follow: {
@@ -950,8 +1013,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.42)' },
   sheet: {
-    height: '62%',
-    minHeight: 210,
+    maxHeight: '97%',
     backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

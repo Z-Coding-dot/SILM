@@ -46,8 +46,8 @@ async function run() {
   page.setDefaultTimeout(45000);
   try {
     await new Promise((resolve) => mailbox.listen(18119, '127.0.0.1', resolve));
-    const email = process.env.SILM_TEST_EMAIL;
-    if (process.env.SILM_SIGNUP_EMAIL) {
+    const email = process.env.KARAKTAR_TEST_EMAIL;
+    if (process.env.KARAKTAR_SIGNUP_EMAIL) {
       await page.addInitScript(() =>
         localStorage.setItem(
           'koprik-local-state',
@@ -60,11 +60,11 @@ async function run() {
       await text('Create account').click();
       await text('Enter your name (at least 2 characters).').waitFor();
       await page.getByPlaceholder('How should we call you?').fill('QA Registration');
-      await page.getByPlaceholder('your.name').fill('@' + process.env.SILM_EXISTING_USER);
+      await page.getByPlaceholder('your.name').fill('@' + process.env.KARAKTAR_EXISTING_USER);
       await text('This username is already in use.').waitFor();
-      const username = process.env.SILM_SIGNUP_EMAIL.split('@')[0];
+      const username = process.env.KARAKTAR_SIGNUP_EMAIL.split('@')[0];
       await page.getByPlaceholder('your.name').fill(username);
-      await page.getByPlaceholder('you@example.com').fill(process.env.SILM_SIGNUP_EMAIL);
+      await page.getByPlaceholder('you@example.com').fill(process.env.KARAKTAR_SIGNUP_EMAIL);
       await page.getByPlaceholder('Create a password').fill('NewPassword1');
       await page.getByLabel('Show password').click();
       await page.getByLabel('Hide password').click();
@@ -99,7 +99,7 @@ async function run() {
       await emailField.fill('test@example.test');
       await text('Choose another email.').waitFor({ state: 'hidden' });
       await text('Choose another username.').waitFor();
-      await emailField.fill(process.env.SILM_SIGNUP_EMAIL);
+      await emailField.fill(process.env.KARAKTAR_SIGNUP_EMAIL);
       await userField.fill('@' + username);
       await text('Create account').click();
       await page.getByLabel('Verification code digit 1 of 6').waitFor();
@@ -110,7 +110,7 @@ async function run() {
       assert.equal(
         (
           await page.request.post(api + '/auth/login', {
-            data: { email: process.env.SILM_SIGNUP_EMAIL, password: 'NewPassword1' },
+            data: { email: process.env.KARAKTAR_SIGNUP_EMAIL, password: 'NewPassword1' },
           })
         ).status(),
         200,
@@ -133,7 +133,7 @@ async function run() {
     await page
       .getByText('Enter your email or verified phone with country code.', { exact: true })
       .waitFor();
-    await contact.fill(process.env.SILM_TEST_PHONE || email);
+    await contact.fill(process.env.KARAKTAR_TEST_PHONE || email);
     await next();
     await page.getByLabel('Verification code digit 1 of 6').waitFor();
     assert.equal(codes.length, 1);

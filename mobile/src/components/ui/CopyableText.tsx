@@ -8,7 +8,7 @@ import { useColors } from '../../theme/tokens';
 type Notice = { message: string; reader: boolean };
 const useCopyNotice = create<{ notice: Notice | null }>(() => ({ notice: null }));
 let hide: ReturnType<typeof setTimeout> | undefined;
-async function copy(text: string, reader: boolean) {
+export async function copy(text: string, reader = false) {
   let copied = false;
   try {
     copied = await setStringAsync(text);

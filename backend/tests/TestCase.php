@@ -10,7 +10,7 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (getenv('SILM_ROUTE_AUDIT') !== '1') {
+        if (getenv('KARAKTAR_ROUTE_AUDIT') !== '1') {
             return;
         }
 

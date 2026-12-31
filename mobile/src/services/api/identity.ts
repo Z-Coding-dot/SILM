@@ -48,7 +48,7 @@ export function useIdentity(link = false) {
           (provider === 'google' ? 'https://accounts.google.com' : 'https://appleid.apple.com') ||
         (web
           ? new URL(data.return_url).origin !== window.location.origin
-          : data.return_url !== 'silm://identity')
+          : data.return_url !== 'karaktar://identity')
       )
         throw new Error('Provider configuration unavailable.');
       const response = await WebBrowser.openAuthSessionAsync(data.url, data.return_url);
@@ -84,7 +84,7 @@ export function useIdentity(link = false) {
         e instanceof ApiError && e.status === 503
           ? label + ' sign-in is unavailable. Please continue with email.'
           : e instanceof ApiError && e.status === 422 && !signup && !link
-            ? 'New to SILM? Select Create with a provider and enter your profile, then try again.'
+            ? 'New to Karaktar? Select Create with a provider and enter your profile, then try again.'
             : e instanceof ApiError
               ? e.message
               : 'Could not complete sign-in. Please try again.',

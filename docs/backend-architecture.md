@@ -1,4 +1,4 @@
-# SILM backend
+# Karaktar backend
 
 Laravel 13 runs as one PHP application. Expo uses a shared bearer client for authentication, social content, messaging, search and preferences. The implemented HTTP boundary is in routes/api.php. Account and challenge controllers delegate validation to Form Requests and challenges to AccountCodes. IdentityVerifier checks signed provider tokens against provider-specific keys and allowed audiences. Sanctum authenticates bearer tokens. AccountResource filters the private self profile. Use a separate public resource for other users.
 

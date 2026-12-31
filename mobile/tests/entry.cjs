@@ -51,14 +51,14 @@ const main = async () => {
       isGuest: true,
       posts: [{ id: 'p1', caption: 'Legacy demo' }],
     });
-    await page.getByText('Explore SILM first').click();
+    await page.getByText('Explore Karaktar first').click();
     await page.getByText('Your circle is getting started').waitFor();
     assert.equal(await page.getByText('Legacy demo').count(), 0);
     await page.getByText('For you', { exact: true }).first().waitFor();
     console.log('Guest route passed');
-    if (process.env.SILM_TEST_TOKEN) {
+    if (process.env.KARAKTAR_TEST_TOKEN) {
       await page.route('**/api/v1/me', (route) => route.abort(), { times: 1 });
-      await start({ hasOnboarded: true }, process.env.SILM_TEST_TOKEN);
+      await start({ hasOnboarded: true }, process.env.KARAKTAR_TEST_TOKEN);
       await page.getByText('Try again', { exact: true }).click();
       await page.getByText('For you', { exact: true }).first().waitFor();
       console.log('Network retry and valid session passed');

@@ -1,9 +1,11 @@
+import { useCommentQueue } from './commentQueue';
 import { useRef, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { router } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { request } from './client';
-import { tokenStore } from './token';
+import { follow, reactTo, toggleComment } from './reactions';
+import { useSocialStore } from '../../store/useSocialStore';
 import { usePages, type CommentRow, type PostRow } from './posts.api';
 import type { CommunityReel } from '../../types/reel';
 
@@ -15,27 +17,25 @@ export type Reel = CommunityReel &
 export function useReelActions(
   reel: Reel,
   sheetOpen: boolean,
-  update: (patch: Partial<Reel>, creator?: boolean) => void,
+  update: (patch: Partial<Reel> | ((current: Reel) => Partial<Reel>), creator?: boolean) => void,
   dismiss: () => void,
 ) {
+  const incrementComments = () => update((current) => ({ comments: current.comments + 1 }));
   const path = '/reels/' + reel.id;
   const page = usePages<CommentRow>(path + '/comments', sheetOpen);
   const [error, setError] = useState('');
-  const [posting, setPosting] = useState('');
+  const { pending: posting, submit: enqueue } = useCommentQueue();
   const [commentError, setCommentError] = useState('');
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState<CommentRow | null>(null);
-  const commentLock = useRef(false);
   const busy = useRef(false);
-  const retry = useRef({ key: '', id: '' });
-  async function run(send: () => Promise<void>, fail = setError, preview = '') {
-    const guard = preview ? commentLock : busy;
+  async function run(send: () => Promise<void>, fail = setError) {
+    const guard = busy;
     if (guard.current) return;
     guard.current = true;
-    if (preview) setPosting(preview);
     fail('');
     try {
-      if (!(await tokenStore.read())) {
+      if (!useSocialStore.getState().isAuthenticated) {
         router.push('/(auth)/sign-in');
         return;
       }
@@ -43,35 +43,19 @@ export function useReelActions(
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Unable to save. Please retry.');
     } finally {
-      if (preview) setPosting('');
       guard.current = false;
     }
   }
   function act(action: string, value?: string, onLiked?: () => void) {
+    if (['like', 'bookmark', 'repost'].includes(action))
+      return reactTo(path, action, reel, update, onLiked).catch((e) => setError(e.message));
     return run(async () => {
-      if (['like', 'bookmark', 'repost'].includes(action)) {
-        const active =
-          action === 'like' ? reel.liked : action === 'bookmark' ? reel.saved : reel.reposted;
-        const { data } = await request<{ data: { active: boolean; count: number } }>(
-          path + '/' + action,
-          { method: active ? 'DELETE' : 'PUT' },
+      if (action === 'follow') {
+        await follow('/users/' + reel.creator.id + '/follow', reel.relationship, (relationship) =>
+          update({ relationship }, true),
         );
-        if (action === 'like' && data.active) onLiked?.();
-        update(
-          action === 'like'
-            ? { likes: data.count, liked: data.active }
-            : action === 'bookmark'
-              ? { saves: data.count, saved: data.active }
-              : { reposted: data.active, reposts: data.count },
-        );
-      } else if (action === 'follow') {
-        const { data } = await request<{ data: { state: Reel['relationship'] } }>(
-          '/users/' + reel.creator.id + '/follow',
-          { method: reel.relationship === 'none' ? 'PUT' : 'DELETE' },
-        );
-        update({ relationship: data.state }, true);
       } else if (action === 'share') {
-        const message = [reel.caption, 'silm://reels/' + reel.id].filter(Boolean).join('\n');
+        const message = [reel.caption, 'karaktar://reels/' + reel.id].filter(Boolean).join('\n');
         if (Platform.OS === 'web' && !navigator.share) {
           await navigator.clipboard.writeText(message);
           setError('Link copied.');
@@ -106,34 +90,29 @@ export function useReelActions(
       }
     });
   }
+
   const submit = () =>
-    run(
-      async () => {
-        const body = draft.trim();
-        if (!body) return;
-        const key = JSON.stringify([reel.id, body, reply?.id]);
-        if (retry.current.key !== key) retry.current = { key, id: randomUUID() };
-        const { data } = await request<{ data: CommentRow }>(path + '/comments', {
-          method: 'POST',
-          body: { body, parent_id: reply?.id, client_id: retry.current.id },
-        });
-        page.setRows((rows) => [data, ...rows.filter((x) => x.id !== data.id)]);
-        update({ comments: reel.comments + 1 });
-        retry.current.key = '';
-        setReply(null);
+    enqueue(
+      path,
+      draft.trim(),
+      reply?.id,
+      () => {
         setDraft('');
+        setReply(null);
+      },
+      (data) => {
+        page.setRows((old) => [data, ...old.filter((c) => c.id !== data.id)]);
+        incrementComments();
+      },
+      () => {
+        setDraft((old) => [draft.trim(), old].filter(Boolean).join('\n'));
       },
       setCommentError,
-      draft.trim(),
     );
   const heart = (comment: CommentRow) =>
-    run(async () => {
-      const { data } = await request<{ data: CommentRow }>(
-        '/reel-comments/' + comment.id + '/like',
-        { method: comment.liked ? 'DELETE' : 'PUT' },
-      );
-      page.setRows((rows) => rows.map((x) => (x.id === data.id ? data : x)));
-    });
+    toggleComment('/reel-comments/' + comment.id + '/like', comment.liked, (liked) =>
+      page.setRows((old) => old.map((c) => (c.id === comment.id ? { ...c, liked } : c))),
+    ).catch((e) => setError(e.message));
   return {
     page,
     error,

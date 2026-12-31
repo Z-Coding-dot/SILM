@@ -38,7 +38,7 @@ export default function HelpScreen() {
         <View style={styles.note}>
           <Feather name="message-circle" size={15} color={colors.brand} />
           <Text style={styles.noteText}>
-            Support contact will be available when SILM connects to its service.
+            Support contact will be available when Karaktar connects to its service.
           </Text>
         </View>
       </ScrollView>

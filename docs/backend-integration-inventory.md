@@ -1,4 +1,4 @@
-# SILM integration inventory
+# Karaktar integration inventory
 
 Phase 1 source baseline, 29 screen files including the fallback. [Component trees, handler bodies and source locations](frontend-controls.md) are part of this inventory. Route names follow Expo file paths, retaining groups to disambiguate index routes. Three layouts and +html are infrastructure. See the verification ledger for current coverage.
 

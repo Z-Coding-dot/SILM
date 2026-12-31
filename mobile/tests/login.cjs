@@ -33,7 +33,7 @@ async function run() {
     await signIn();
     await text('Enter a valid email address.').waitFor();
     await text('Enter a password of at least 8 characters.').waitFor();
-    await page.getByPlaceholder('you@example.com').fill(process.env.SILM_TEST_EMAIL);
+    await page.getByPlaceholder('you@example.com').fill(process.env.KARAKTAR_TEST_EMAIL);
     const password = page.getByPlaceholder('At least 8 characters');
     await password.fill('incorrect');
     await page.getByLabel('Show password').click();
@@ -55,7 +55,7 @@ async function run() {
     await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' });
     await ready;
     await text('Log out').click();
-    await text('Log out of SILM?').waitFor();
+    await text('Log out of Karaktar?').waitFor();
     await page.getByRole('button', { name: 'Log out', exact: true }).last().click();
     await text('Welcome back').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('silm.session.v1')), null);

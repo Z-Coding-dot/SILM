@@ -1,3 +1,4 @@
+import { ViewBadge } from '../../src/components/ui/ViewBadge';
 import { captionDirection } from '../../src/localization/captionDirection';
 import { readScreen, saveScreen, screenRevision } from '../../src/services/api/screenCache';
 import { Loader } from '../../src/components/ui/Loader';
@@ -20,6 +21,9 @@ import { useColors, createThemedStyles, radius } from '../../src/theme/tokens';
 export default function ProfileScreen() {
   const colors = useColors();
   const styles = useStyles();
+  const [gridWidth, setGridWidth] = useState(0);
+  const side = Math.max(1, Math.floor((gridWidth - 8) / 3));
+  const tileSize = gridWidth ? { width: side, height: Math.round(side / 0.85) } : undefined;
   const [tab, setTab] = useState<'Posts' | 'Saved' | 'Reposts'>('Posts');
   const name = useSocialStore((state) => state.displayName);
   const bio = useSocialStore((state) => state.bio);
@@ -72,10 +76,10 @@ export default function ProfileScreen() {
   );
   const username = useSocialStore((state) => state.username);
   const clips = usePages<Reel>(
-    tab === 'Saved' ? '/me/bookmarks/reels' : '/me/reposts/reels',
-    signedIn && tab !== 'Posts',
+    tab === 'Posts' ? '/me/reels' : tab === 'Saved' ? '/me/bookmarks/reels' : '/me/reposts/reels',
+    signedIn,
   );
-  const reposts = tab === 'Posts' ? [] : clips.rows;
+  const reels = clips.rows;
   const {
     rows: shownPosts,
     loading,
@@ -208,14 +212,12 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        {tab !== 'Posts' && !!clips.error && (
+        {!!clips.error && (
           <Text onPress={clips.more} style={styles.emptyText}>
             {clips.error} Retry
           </Text>
         )}
-        {(loading || (tab !== 'Posts' && clips.loading)) &&
-        !shownPosts.length &&
-        !reposts.length ? (
+        {(loading || clips.loading) && !shownPosts.length && !reels.length ? (
           <View style={{ paddingHorizontal: 13, paddingTop: 10 }}>
             <GridSkeleton />
           </View>
@@ -223,48 +225,52 @@ export default function ProfileScreen() {
           <Pressable onPress={more}>
             <Text style={styles.emptyText}>{error}</Text>
           </Pressable>
-        ) : shownPosts.length || reposts.length ? (
-          <View style={styles.grid}>
-            {tab !== 'Posts' &&
-              reposts.map((reel) => (
-                <Pressable
-                  key={'reel-' + reel.id}
-                  accessibilityLabel={'Play reel by ' + reel.creator.name}
-                  style={styles.gridItem}
-                  onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
+        ) : shownPosts.length || reels.length ? (
+          <View style={styles.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>
+            {reels.map((reel) => (
+              <Pressable
+                key={'reel-' + reel.id}
+                accessibilityLabel={'Play reel by ' + reel.creator.name}
+                style={[styles.gridItem, tileSize]}
+                onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}
+              >
+                <Image
+                  source={{ uri: reel.thumbnailUri }}
+                  style={styles.gridImage}
+                  resizeMode="cover"
+                />
+                <View
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    top: 6,
+                    padding: 4,
+                    borderRadius: 10,
+                    backgroundColor: 'rgba(0,0,0,0.55)',
+                  }}
                 >
-                  <Image
-                    source={{ uri: reel.thumbnailUri }}
-                    style={styles.gridImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.gridMeta}>
-                    <Feather name="repeat" size={16} color="#fff" />
-                  </View>
-                </Pressable>
-              ))}
+                  <Feather name="play" color="#fff" size={12} />
+                </View>
+                <ViewBadge views={reel.views} />
+              </Pressable>
+            ))}
             {shownPosts.map((post) => (
               <Pressable
                 key={post.id}
                 onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}
-                style={styles.gridItem}
+                style={[styles.gridItem, tileSize]}
               >
                 {post.image ? (
                   <Image source={{ uri: post.image }} style={styles.gridImage} resizeMode="cover" />
                 ) : (
                   <Text
                     style={[styles.textPost, { padding: 10 }, captionDirection(post.caption)]}
-                    numberOfLines={4}
+                    numberOfLines={3}
                   >
                     {post.caption}
                   </Text>
                 )}
-                <View style={styles.gridMeta}>
-                  <Feather name="heart" size={12} color={post.image ? '#fff' : colors.ink} />
-                  <Text style={[styles.gridLikes, !post.image && { color: colors.ink }]}>
-                    {post.likes}
-                  </Text>
-                </View>
+                <ViewBadge views={post.views} />
               </Pressable>
             ))}
           </View>
@@ -294,13 +300,12 @@ export default function ProfileScreen() {
             )}
           </View>
         )}
-        {tab !== 'Posts' && clips.cursor && !clips.loading && (
+        {clips.cursor && !clips.loading && (
           <Text onPress={clips.more} style={styles.editText}>
             More reels
           </Text>
         )}
-        {(loading || (tab !== 'Posts' && clips.loading)) &&
-          !!(shownPosts.length || reposts.length) && <Loader />}
+        {(loading || clips.loading) && !!(shownPosts.length || reels.length) && <Loader />}
         <View style={{ height: 95 }} />
         {cursor && !loading && (
           <Pressable onPress={more}>
@@ -406,24 +411,18 @@ const useStyles = createThemedStyles((colors) => ({
   tabActive: { borderColor: colors.brand },
   tabText: { color: colors.muted, fontSize: 10, fontWeight: '500' },
   tabTextActive: { color: colors.brandDeep, fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingHorizontal: 13, paddingTop: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginHorizontal: 13, paddingTop: 10 },
   gridItem: {
     width: '32.4%',
     aspectRatio: 0.85,
+    borderColor: colors.line,
+    borderWidth: 1,
+    justifyContent: 'center',
     borderRadius: 9,
     overflow: 'hidden',
     backgroundColor: colors.brandSoft,
   },
   gridImage: { width: '100%', height: '100%' },
-  gridMeta: {
-    position: 'absolute',
-    left: 7,
-    bottom: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  gridLikes: { color: '#FFFFFF', fontSize: 9, fontWeight: '600' },
   empty: { alignItems: 'center', paddingVertical: 42, paddingHorizontal: 30 },
   emptyIcon: {
     width: 47,

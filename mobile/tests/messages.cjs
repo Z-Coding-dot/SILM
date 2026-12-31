@@ -2,8 +2,8 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const api = 'http://127.0.0.1:18118/api/v1';
 const origin = 'http://localhost:18117';
-const token = process.env.SILM_TEST_TOKEN;
-const viewer = process.env.SILM_VIEWER_TOKEN;
+const token = process.env.KARAKTAR_TEST_TOKEN;
+const viewer = process.env.KARAKTAR_VIEWER_TOKEN;
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -97,7 +97,54 @@ async function run() {
       .last()
       .waitFor();
     assert.equal(await page.evaluate(() => window.incomingSounds), 1);
+    await text('Incoming message').click({ delay: 700 });
+    await text('Reply').click();
+    assert.equal(await input.inputValue(), '');
+    await label('Cancel reply').waitFor();
+    await input.fill('Linked answer');
+    await label('Send message').click();
+    await label('Sending message').waitFor({ state: 'hidden' });
+    const [answer] = await call(viewer, 'GET', base + '/messages');
+    assert.equal(answer.body, 'Linked answer');
+    assert.equal(answer.reply_to.body, 'Incoming message');
+    await label('Go to original message').click();
+    await page.getByTestId('reply-target').waitFor();
+    console.log('Separate reply preview, persisted link and highlighted original passed');
     console.log('Live message, retry, typing and reads passed');
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      '**' + base + '/messages',
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await input.fill('Queue first');
+    await label('Send message').click();
+    await input.fill('Queue second');
+    await label('Send message').click();
+    await text('Queue first').waitFor({ timeout: 2000 });
+    await text('Queue second').waitFor({ timeout: 2000 });
+    release();
+    await label('Sending message').waitFor({ state: 'hidden' });
+    const latest = await call(viewer, 'GET', base + '/messages');
+    assert.deepEqual(
+      latest.slice(0, 2).map((item) => item.body),
+      ['Queue second', 'Queue first'],
+    );
+    await text('Queue second').click({ delay: 700 });
+    page.once('dialog', (dialog) => dialog.accept());
+    const deleted = page.waitForResponse(
+      (r) => r.url().endsWith('/messages/' + latest[0].id) && r.request().method() === 'DELETE',
+    );
+    await text('Delete for everyone').click();
+    assert.ok((await deleted).ok());
+    await text('Queue second').waitFor({ state: 'hidden' });
+    console.log('Instant queued messages, ordering and delete for everyone passed');
     await input.blur();
     await page.waitForFunction(
       () =>
@@ -129,6 +176,7 @@ async function run() {
     });
     page.once('dialog', (dialog) => dialog.accept());
     await label('Open chat with ' + peer.name).click({ delay: 800 });
+    await text('Archive chat').click();
     assert.ok((await archived).ok());
     await text('No conversations yet.').waitFor();
     assert.equal((await call(token, 'GET', '/conversations')).length, 0);

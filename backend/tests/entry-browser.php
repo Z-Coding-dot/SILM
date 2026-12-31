@@ -40,7 +40,7 @@ try {
     if (in_array($screen, ['home', 'options'], true)) {
         $author = User::factory()->create();
         $author->settings()->create();
-        $captions = $screen === 'home' ? [1 => '🌿 ۱۴۰۵ سلام دنیا!', 2 => 'مرحبا بكم في SILM', 3 => 'Hello کابل'] : [];
+        $captions = $screen === 'home' ? [1 => '🌿 ۱۴۰۵ سلام دنیا!', 2 => 'مرحبا بكم في Karaktar', 3 => 'Hello کابل'] : [];
         for ($i = 0; $i <= 20; $i++) {
             $post = app(Posts::class)->create($author, ['caption' => $captions[$i] ?? 'Bookmark '.$i, 'client_id' => Str::uuid()]);
             $post->forceFill(['created_at' => now()->subMinutes($i)])->save();
@@ -108,7 +108,7 @@ try {
         }
         DB::table('follows')->insert(['user_id' => $author->id, 'target_id' => $user->id, 'accepted_at' => now()]);
     }
-    $test = new Process(['node', 'tests/'.$screen.'.cjs'], base_path('../mobile'), ['SILM_VIEWER_TOKEN' => $viewer->plainTextToken ?? '', 'SILM_SIGNUP_EMAIL' => $registration, 'SILM_EXISTING_USER' => $user->username, 'SILM_TEST_PHONE' => $user->phone, 'SILM_TEST_EMAIL' => $user->email, 'SILM_TEST_TOKEN' => $token->plainTextToken]);
+    $test = new Process(['node', 'tests/'.$screen.'.cjs'], base_path('../mobile'), ['KARAKTAR_VIEWER_TOKEN' => $viewer->plainTextToken ?? '', 'KARAKTAR_SIGNUP_EMAIL' => $registration, 'KARAKTAR_EXISTING_USER' => $user->username, 'KARAKTAR_TEST_PHONE' => $user->phone, 'KARAKTAR_TEST_EMAIL' => $user->email, 'KARAKTAR_TEST_TOKEN' => $token->plainTextToken]);
     $test->setTimeout(600);
     try {
         $status = $test->run(fn ($type, $text) => print $text);

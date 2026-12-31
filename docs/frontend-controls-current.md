@@ -1,6 +1,6 @@
 # Source cross-reference
 
-97 source files, 392 callback, link and gesture sites including forwarded props and layout events. These are source occurrences, not distinct user actions. See the integration matrix for behavior. Run node docs/audit.cjs --current from the repository root. 29 screens. 315 primary input, activation, pagination, link, close and gesture sites. See [audit definitions](backend-integration-final-report.md).
+104 source files, 404 callback, link and gesture sites including forwarded props and layout events. These are source occurrences, not distinct user actions. See the integration matrix for behavior. Run node docs/audit.cjs --current from the repository root. 30 screens. 323 primary input, activation, pagination, link, close and gesture sites. See [audit definitions](backend-integration-final-report.md).
 
 ## app/(auth)/_layout.tsx
 
@@ -81,118 +81,119 @@ Tabs, LiquidTabBar, Tabs.Screen
 
 VideoView, SafeAreaView, View, ScreenHeader, Pressable, Text, ScrollView, Feather, Avatar, GrowingTextInput, VideoPreview, PhotoCrop, LocationPicker, PrimaryButton
 
-- 34 Exercised L278 `onPress={publish}`
-- 35 Local L299 `onPress={() => { setError(''); setContentType(item); }}`
-- 36 Local L327 `onChangeText={(value) => { setError(''); setCaption(value); }}`
-- 38 Local L367 `onPress={() => { setVideo(undefined); }}`
-- 39 Local L378 `onPress={pick(chooseVideo)}`
-- L403 `onRemove={() => setImages((old) => old.filter((a) => a.uri !== image.uri))}`
-- 40 Local L409 `onPress={pick(chooseImage)}`
-- L427 `onChange={setPlace}`
-- 41 Local L442 `onPress={() => setAudience(item)}`
-- 42 Exercised L472 `onPress={publish}`
+- 34 Exercised L279 `onPress={publish}`
+- 35 Local L300 `onPress={() => { setError(''); setContentType(item); }}`
+- 36 Local L328 `onChangeText={(value) => { setError(''); setCaption(value); }}`
+- 38 Local L373 `onPress={() => { setVideo(undefined); }}`
+- 39 Local L384 `onPress={pick(chooseVideo)}`
+- L409 `onRemove={() => setImages((old) => old.filter((a) => a.uri !== image.uri))}`
+- 40 Local L415 `onPress={pick(chooseImage)}`
+- L433 `onChange={setPlace}`
+- 41 Local L448 `onPress={() => setAudience(item)}`
+- 42 Exercised L478 `onPress={publish}`
 
 ## app/(tabs)/explore.tsx
 
-SafeAreaView, View, Animated.ScrollView, Feather, TextInput, Pressable, RowsSkeleton, Text, GridSkeleton, ReelPreview, Avatar, Image, Animated.View, ScreenHeader
+SafeAreaView, View, Animated.ScrollView, Feather, TextInput, Pressable, RowsSkeleton, Text, GridSkeleton, ReelPreview, Avatar, Image, LocationLine, Animated.View, ScreenHeader
 
-- L50 `onScroll={scroll}`
-- 43 Exercised L67 `onChangeText={(value) => { setQuery(value); setTopic(''); }}`
-- 44 Exercised L79 `onPress={() => setQuery('')}`
-- 45 Exercised L86 `onPress={() => more()}`
-- 46 Exercised L94 `onPress={() => { setTopic(''); setQuery('#' + tag.name); }}`
-- 47 Local L117 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } }) }`
-- 48 Local L124 `onPress={() => router.navigate('/(tabs)/create')}`
-- 49 Local L140 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
-- 50 Local L147 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
-- 51 Exercised L157 `onPress={() => toggleFollow(person.id)}`
-- 52 Local L184 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
-- 53 Exercised L235 `onPress={() => setTopic('')}`
-- 54 Local L245 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
-- 55 Exercised L300 `onPress={() => setTopic(item.title)}`
-- 56 Local L317 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
-- 57 Local L324 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
-- 58 Exercised L333 `onPress={() => toggleFollow(person.id)}`
-- 59 Local L370 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
-- 60 Exercised L390 `onPress={() => more(key)}`
-- L398 `onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}`
+- L51 `onScroll={scroll}`
+- 43 Exercised L68 `onChangeText={(value) => { setQuery(value); setTopic(''); }}`
+- 44 Exercised L80 `onPress={() => setQuery('')}`
+- 45 Exercised L87 `onPress={() => more()}`
+- 46 Exercised L95 `onPress={() => { setTopic(''); setQuery('#' + tag.name); }}`
+- 47 Local L118 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } }) }`
+- 48 Local L125 `onPress={() => router.navigate('/(tabs)/create')}`
+- 49 Local L141 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
+- 50 Local L148 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
+- 51 Exercised L158 `onPress={() => toggleFollow(person.id)}`
+- 52 Local L185 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
+- 53 Exercised L234 `onPress={() => setTopic('')}`
+- 54 Local L244 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
+- 55 Exercised L299 `onPress={() => setTopic(item.title)}`
+- 56 Local L316 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
+- 57 Local L323 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } }) }`
+- 58 Exercised L332 `onPress={() => toggleFollow(person.id)}`
+- 59 Local L369 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
+- 60 Exercised L389 `onPress={() => more(key)}`
+- L397 `onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}`
 
 ## app/(tabs)/index.tsx
 
-View, Image, Animated.Text, Pressable, Avatar, Text, Feather, PostOptions, PostCaption, Ionicons, RepostButton, ManageComment, CommentHeart, SendingPreview, GrowingTextInput, SafeAreaView, KeyboardAvoidingView, Animated.ScrollView, RefreshControl, ScrollView, Story, StoriesSkeleton, Loader, ReelPreview, ReelRailSkeleton, Post, PostSkeleton, Animated.View, HomeBrand
+View, Image, Animated.Text, Pressable, Avatar, Text, Feather, PostOptions, LocationLine, PostCaption, Ionicons, RepostButton, ManageComment, CommentHeart, SendingPreview, GrowingTextInput, SafeAreaView, KeyboardAvoidingView, Animated.ScrollView, RefreshControl, ScrollView, Story, StoriesSkeleton, Loader, ReelPreview, ReelRailSkeleton, Post, PostSkeleton, Animated.View, HomeBrand
 
-- 61 Local L122 `onPress={() => own && !hasStory ? router.push( useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in', ) : router.push({ pathname: '/stories/[id]', params: { id: userId } }) }`
-- 62 Local L141 `onPress={() => router.push( useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in', ) }`
-- L295 `onSave={onSave}`
-- L296 `onClose={() => setOptionsOpen(false)}`
-- 63 Local L301 `onPress={() => row.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: post.author.id } }) }`
-- 64 Exercised L323 `onPress={onFollow}`
-- 65 Exercised L328 `onPress={onFollow}`
-- 66 Local L337 `onPress={() => setOptionsOpen(true)}`
-- 67 Local L350 `onPress={() => router.push({ pathname: '/post/image', params: { postId: post.id }, }) }`
-- 68 Exercised L375 `onPress={like}`
-- 69 Exercised L390 `onPress={() => setCommentsOpen((open) => !open)}`
-- 70 Exercised L399 `onPress={() => change('repost', reposted)}`
-- 71 Exercised L403 `onPress={() => options('share')}`
-- 72 Exercised L414 `onPress={onSave}`
-- 73 Local L429 `onPress={open}`
-- L438 `onReply={() => { setReply(entry); setCommentDraft('@' + entry.author.handle + ' '); commentInput.current?.focus(); }}`
-- L443 `onChange={(saved) => { setEntries((old) => saved ? old.map((c) => (c.id === saved.id ? saved : c)) : old.filter((c) => c.id !== entry.id), ); if (!saved) { if (reply?.id === entry.id) { setReply(null); setCommentDraft(''); } update({ comments: Math.max(0, totalComments - 1) }); } }}`
-- L461 `onToggle={() => run(async () => { await request('/comments/' + entry.id + '/like', { method: entry.liked ? 'DELETE' : 'PUT', }); setEntries((old) => old.map((c) => (c.id === entry.id ? { ...c, liked: !c.liked } : c)), ); }) }`
-- 74 Local L478 `onPress={() => { setReply(null); setCommentDraft(''); }}`
-- 75 Local L496 `onChangeText={(value) => { setCommentError(''); setCommentDraft(value); }}`
-- L504 `onFocus={() => setCommentsOpen(true)}`
-- 76 Exercised L512 `onPress={() => { onComment(commentDraft.trim()); }}`
-- 77 Local L523 `onPress={() => setEmojiPickerOpen((open) => !open)}`
-- 78 Local L540 `onPress={() => { setCommentDraft((draft) => '${draft}${emoji}'); setEmojiPickerOpen(false); }}`
-- L589 `onScroll={onFeedScroll}`
-- 79 Callback L600 `onRefresh={refresh}`
-- 80 Exercised L611 `onPress={media.refresh}`
-- 81 Local L621 `onPress={() => stories.length ? router.push({ pathname: '/stories/[id]', params: { id: stories[0].id } }) : router.push(signed ? '/stories/create' : '/(auth)/sign-in') }`
-- 82 Exercised L663 `onPress={media.storyPage.more}`
-- 83 Local L672 `onPress={() => router.navigate('/(tabs)/reels')}`
-- 84 Local L686 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
-- 85 Exercised L694 `onPress={media.reelPage.more}`
-- 86 Local L700 `onPress={() => router.navigate(signed ? '/(tabs)/create' : '/(auth)/sign-in')}`
-- 87 Exercised L718 `onPress={() => item === 'Following' && !signed ? router.push('/(auth)/sign-in') : setFilter(item) }`
-- 88 Local L733 `onPress={() => router.push('/(auth)/sign-in')}`
-- 89 Exercised L760 `onPress={feed.more}`
-- 90 Local L771 `onPress={() => router.push('/explore')}`
-- 91 Local L792 `onPress={() => router.push('/explore')}`
-- 92 Local L799 `onPress={() => router.push(signed ? '/messages' : '/(auth)/sign-in')}`
+- 61 Local L128 `onPress={() => own && !hasStory ? router.push( useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in', ) : router.push({ pathname: '/stories/[id]', params: { id: userId } }) }`
+- 62 Local L147 `onPress={() => router.push( useSocialStore.getState().isAuthenticated ? '/stories/create' : '/(auth)/sign-in', ) }`
+- L294 `onSave={onSave}`
+- L295 `onClose={() => setOptionsOpen(false)}`
+- 63 Local L300 `onPress={() => row.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: post.author.id } }) }`
+- 64 Exercised L320 `onPress={onFollow}`
+- 65 Exercised L325 `onPress={onFollow}`
+- 66 Local L334 `onPress={() => setOptionsOpen(true)}`
+- 67 Local L347 `onPress={() => router.push({ pathname: '/post/image', params: { postId: post.id }, }) }`
+- 68 Exercised L372 `onPress={like}`
+- 69 Exercised L386 `onPress={open}`
+- 70 Exercised L392 `onPress={() => change('repost')}`
+- 71 Exercised L396 `onPress={() => options('share')}`
+- 72 Exercised L407 `onPress={onSave}`
+- 73 Local L422 `onPress={open}`
+- L434 `onReply={() => { setReply(entry); setCommentDraft('@' + entry.author.handle + ' '); commentInput.current?.focus(); }}`
+- L439 `onChange={(saved) => { setEntries((old) => saved ? old.map((c) => (c.id === saved.id ? saved : c)) : old.filter((c) => c.id !== entry.id), ); if (!saved) { if (reply?.id === entry.id) { setReply(null); setCommentDraft(''); } update({ comments: Math.max(0, totalComments - 1) }); } }}`
+- L457 `onToggle={() => toggleComment('/comments/' + entry.id + '/like', entry.liked, (liked) => setEntries((old) => old.map((c) => (c.id === entry.id ? { ...c, liked } : c))), ).catch((e) => setError(e.message)) }`
+- 74 Local L469 `onPress={() => { setReply(null); setCommentDraft(''); }}`
+- 75 Local L488 `onChangeText={(value) => { setCommentError(''); setCommentDraft(value); }}`
+- L496 `onFocus={() => setCommentsOpen(true)}`
+- 76 Exercised L504 `onPress={() => { onComment(commentDraft.trim()); }}`
+- 77 Local L515 `onPress={() => setEmojiPickerOpen((open) => !open)}`
+- 78 Local L532 `onPress={() => { setCommentDraft((draft) => '${draft}${emoji}'); setEmojiPickerOpen(false); }}`
+- L597 `onScroll={onFeedScroll}`
+- 79 Callback L607 `onRefresh={refresh}`
+- 80 Exercised L618 `onPress={media.refresh}`
+- 81 Local L628 `onPress={() => stories.length ? router.push({ pathname: '/stories/[id]', params: { id: stories[0].id } }) : router.push(signed ? '/stories/create' : '/(auth)/sign-in') }`
+- 82 Exercised L670 `onPress={media.storyPage.more}`
+- 83 Local L679 `onPress={() => router.navigate('/(tabs)/reels')}`
+- 84 Local L693 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
+- 85 Exercised L701 `onPress={media.reelPage.more}`
+- 86 Local L707 `onPress={() => router.navigate(signed ? '/(tabs)/create' : '/(auth)/sign-in')}`
+- 87 Exercised L725 `onPress={() => item === 'Following' && !signed ? router.push('/(auth)/sign-in') : setFilter(item) }`
+- 88 Local L740 `onPress={() => router.push('/(auth)/sign-in')}`
+- 89 Exercised L767 `onPress={feed.more}`
+- 90 Local L778 `onPress={() => router.push('/explore')}`
+- 91 Local L799 `onPress={() => router.push('/explore')}`
+- 92 Local L806 `onPress={() => router.push(signed ? '/messages' : '/(auth)/sign-in')}`
 
 ## app/(tabs)/notifications.tsx
 
 SafeAreaView, ScreenHeader, ScrollView, View, Text, Pressable, Feather, Avatar, Loader, RowsSkeleton
 
-- 93 Exercised L122 `onPress={() => markRead()}`
-- 94 Exercised L142 `onPress={() => markRead(n)}`
-- 95 Exercised L185 `onPress={() => follow(n)}`
-- 96 Exercised L201 `onPress={() => resolve(n, label === 'Accept')}`
-- 97 Exercised L211 `onPress={() => remove(n)}`
-- 98 Exercised L227 `onPress={ page.error === 'Sign in to continue.' ? () => router.push('/(auth)/sign-in') : page.more }`
+- 93 Exercised L118 `onPress={() => markRead()}`
+- 94 Exercised L138 `onPress={() => markRead(n)}`
+- 95 Exercised L181 `onPress={() => follow(n)}`
+- 96 Exercised L197 `onPress={() => resolve(n, label === 'Accept')}`
+- 97 Exercised L207 `onPress={() => remove(n)}`
+- 98 Exercised L223 `onPress={ page.error === 'Sign in to continue.' ? () => router.push('/(auth)/sign-in') : page.more }`
 
 ## app/(tabs)/profile.tsx
 
-SafeAreaView, View, Text, Pressable, ScreenHeader, Feather, ScrollView, Image, Avatar, Connections, GridSkeleton, Loader
+SafeAreaView, View, Text, Pressable, ScreenHeader, Feather, ScrollView, Image, Avatar, Connections, GridSkeleton, ViewBadge, Loader
 
-- 99 Local L91 `onPress={() => router.push('/(auth)/sign-in')}`
-- 100 Local L103 `onPress={() => router.push('/settings')}`
-- 101 Local L126 `onPress={() => router.push('/profile/edit')}`
-- 102 Local L130 `onPress={() => router.push('/settings')}`
-- 103 Exercised L152 `onPress={() => open('followers')}`
-- 104 Exercised L157 `onPress={() => open('following')}`
-- 105 Exercised L163 `onPress={() => reload((v) => v + 1)}`
-- 106 Exercised L168 `onPress={() => open('follow-requests')}`
-- 107 Exercised L171 `onPress={() => open('blocks')}`
-- 108 Exercised L199 `onPress={() => setTab(item)}`
-- 109 Exercised L212 `onPress={clips.more}`
-- 110 Exercised L223 `onPress={more}`
-- 111 Local L234 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
-- 112 Local L249 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
-- 113 Local L291 `onPress={() => router.navigate('/(tabs)/create')}`
-- 114 Exercised L298 `onPress={clips.more}`
-- 115 Exercised L306 `onPress={more}`
+- 99 Local L95 `onPress={() => router.push('/(auth)/sign-in')}`
+- 100 Local L107 `onPress={() => router.push('/settings')}`
+- 101 Local L130 `onPress={() => router.push('/profile/edit')}`
+- 102 Local L134 `onPress={() => router.push('/settings')}`
+- 103 Exercised L156 `onPress={() => open('followers')}`
+- 104 Exercised L161 `onPress={() => open('following')}`
+- 105 Exercised L167 `onPress={() => reload((v) => v + 1)}`
+- 106 Exercised L172 `onPress={() => open('follow-requests')}`
+- 107 Exercised L175 `onPress={() => open('blocks')}`
+- 108 Exercised L203 `onPress={() => setTab(item)}`
+- 109 Exercised L216 `onPress={clips.more}`
+- 110 Exercised L225 `onPress={more}`
+- L229 `onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}`
+- 111 Local L235 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
+- 112 Local L260 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
+- 113 Local L297 `onPress={() => router.navigate('/(tabs)/create')}`
+- 114 Exercised L304 `onPress={clips.more}`
+- 115 Exercised L311 `onPress={more}`
 
 ## app/(tabs)/reels.tsx
 
@@ -239,43 +240,49 @@ Redirect, View, Animated.View, Image, Text, Loader, PrimaryButton
 
 ## app/messages/[id].tsx
 
-Pressable, Image, Text, View, Feather, SafeAreaView, ChatSkeleton, KeyboardAvoidingView, Avatar, ScrollView, Loader, Fragment, ReelAttachment, ChatPhoto, CopyableText, GrowingTextInput, Modal, GestureHandlerRootView, SwipePhoto
+Pressable, Text, Image, View, Feather, SafeAreaView, ChatSkeleton, KeyboardAvoidingView, Avatar, ScrollView, Loader, Fragment, ReplyQuote, ReelAttachment, ChatPhoto, GrowingTextInput, ChatActions, Modal, GestureHandlerRootView, SwipePhoto
 
-- 119 Local L38 `onPress={onOpen}`
-- L43 `onLoad={({ source }) => { if (source.width && source.height) setRatio(source.width / source.height); }}`
-- 120 Local L58 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id } })}`
-- 121 Local L103 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}`
-- 122 Exercised L110 `onPress={chat.retry}`
-- 123 Local L151 `onPress={() => router.back()}`
-- 124 Local L159 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } })}`
-- 125 Local L173 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } })}`
-- L184 `onLayout={showLatest}`
-- L185 `onContentSizeChange={messages.length <= 40 || chat.busy ? showLatest : undefined}`
-- 126 Exercised L189 `onPress={history.refresh}`
-- 127 Exercised L199 `onPress={history.more}`
-- 128 Local L229 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: message.post_id! } }) }`
-- L238 `onOpen={() => setOpenPhoto(a.url)}`
-- L264 `onOpen={() => setOpenPhoto(chat.photo!.uri)}`
-- 129 Local L295 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
-- 130 Local L311 `onPress={() => setReplying(false)}`
-- 131 Exercised L320 `onPress={() => { chat.retry(); void history.refresh(); }}`
-- 132 Local L329 `onPress={() => chat.setPhoto(undefined)}`
-- 133 Exercised L338 `onPress={() => attachPhoto().catch(() => chat.setError('Could not open photos.'))}`
-- 134 Exercised L347 `onChangeText={chat.change}`
-- 136 Exercised L355 `onPress={send}`
-- 137 Local L368 `onRequestClose={() => setOpenPhoto(null)}`
-- L370 `onClose={() => setOpenPhoto(null)}`
+- 335 Local L50 `onPress={() => jump(quote.id)}`
+- 119 Local L94 `onPress={onOpen}`
+- 328 Local L95 `onLongPress={onHold}`
+- L101 `onLoad={({ source }) => { if (source.width && source.height) setRatio(source.width / source.height); }}`
+- 120 Local L116 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id } })}`
+- 121 Local L201 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/messages'))}`
+- 122 Exercised L208 `onPress={chat.retry}`
+- 123 Local L259 `onPress={() => router.back()}`
+- 124 Local L267 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } })}`
+- 125 Local L281 `onPress={() => router.push({ pathname: '/user/[id]', params: { id: person.id } })}`
+- L292 `onLayout={showLatest}`
+- L293 `onContentSizeChange={ messages.length <= 40 || chat.busy || !history.loading ? showLatest : undefined }`
+- 126 Exercised L299 `onPress={history.refresh}`
+- 127 Exercised L309 `onPress={history.more}`
+- L329 `onLayout={(e) => { const y = e.nativeEvent.layout.y; positions.current.set(message.id, y); if (jumpTarget === message.id) reveal(message.id, y); }}`
+- 329 Local L341 `onLongPress={() => select(message)}`
+- 128 Local L355 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: message.post_id! } }) }`
+- L365 `onHold={() => select(message)}`
+- L368 `onOpen={() => setOpenPhoto(a.url)}`
+- L397 `onOpen={() => setOpenPhoto(chat.photo!.uri)}`
+- 336 Local L440 `onPress={() => chat.setQuote()}`
+- 129 Local L460 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
+- 130 Local L476 `onPress={() => setReplying(false)}`
+- 131 Exercised L485 `onPress={() => { chat.retry(); void history.refresh(); }}`
+- 132 Local L494 `onPress={() => chat.setPhoto(undefined)}`
+- 133 Exercised L503 `onPress={() => attachPhoto().catch(() => chat.setError('Could not open photos.'))}`
+- 134 Exercised L513 `onChangeText={chat.change}`
+- 136 Exercised L521 `onPress={send}`
+- 137 Local L569 `onRequestClose={() => setOpenPhoto(null)}`
+- L571 `onClose={() => setOpenPhoto(null)}`
 
 ## app/messages/index.tsx
 
-SafeAreaView, ScreenHeader, ScrollView, View, Feather, TextInput, Text, Pressable, Avatar, Loader, RowsSkeleton
+SafeAreaView, ChatActions, ScreenHeader, ScrollView, View, Feather, TextInput, Text, Pressable, Avatar, Loader, RowsSkeleton
 
-- 139 Exercised L82 `onChangeText={setQuery}`
-- 140 Local L106 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}`
-- 141 Exercised L128 `onPress={inbox.refresh}`
-- 142 Local L138 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}`
-- 143 Exercised L142 `onLongPress={() => confirmArchive(id, user.name)}`
-- 144 Exercised L172 `onPress={inbox.more}`
+- 139 Exercised L126 `onChangeText={setQuery}`
+- 140 Local L150 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}`
+- 141 Exercised L172 `onPress={inbox.refresh}`
+- 142 Local L182 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}`
+- 143 Local L186 `onLongPress={() => select({ id, peer: user, last_body, unread, updated_at })}`
+- 144 Exercised L216 `onPress={inbox.more}`
 
 ## app/onboarding.tsx
 
@@ -284,29 +291,35 @@ SafeAreaView, ScrollView, View, Image, Text, Feather, PrimaryButton, Pressable
 - 145 Local L90 `onPress={() => start(true)}`
 - 146 Local L93 `onPress={() => start(false)}`
 
+## app/post-comments.tsx
+
+CommentKeyboardView, Pressable, View, PostContent
+
+- 337 Local L11 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
+
 ## app/post/[id].tsx
 
-SafeAreaView, Pressable, Text, PostSkeleton, KeyboardAvoidingView, View, Feather, PostOptions, ScrollView, Avatar, Image, PostCaption, Connections, ManageComment, CommentHeart, Loader, RowsSkeleton, SendingPreview, GrowingTextInput
+CommentKeyboardView, PostContent, SafeAreaView, Pressable, Text, PostSkeleton, View, Feather, PostOptions, ScrollView, Avatar, LocationLine, Image, PostCaption, Connections, ManageComment, CommentHeart, Loader, RowsSkeleton, SendingPreview, GrowingTextInput
 
-- 147 Local L93 `onPress={back}`
-- 148 Exercised L97 `onPress={() => retry((x) => x + 1)}`
-- 149 Local L197 `onPress={back}`
-- 150 Local L204 `onPress={() => setOptionsOpen(true)}`
-- L215 `onSave={() => act('bookmark')}`
-- L216 `onClose={() => setOptionsOpen(false)}`
-- L217 `onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
-- 151 Local L229 `onPress={() => row.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: post.author.id } }) }`
-- 152 Local L248 `onPress={() => router.push({ pathname: '/post/image', params: { postId: post.id }, }) }`
-- 153 Exercised L266 `onPress={() => showLikes(true)}`
-- L279 `onReply={() => { setParent(comment.id); setDraft('@${comment.author.handle} '); inputRef.current?.focus(); }}`
-- L284 `onChange={(saved) => { if (saved) page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c))); else { if (parent === comment.id) { setParent(null); setDraft(''); } void page.refresh(); retry((v) => v + 1); } }}`
-- L300 `onToggle={() => run(async () => { await request('/comments/' + comment.id + '/like', { method: comment.liked ? 'DELETE' : 'PUT', }); page.setRows((old) => old.map((x) => (x.id === comment.id ? { ...x, liked: !x.liked } : x)), ); }) }`
-- 155 Exercised L326 `onPress={page.more}`
-- 156 Local L333 `onPress={() => { setParent(null); setDraft(''); }}`
-- 157 Local L350 `onChangeText={(value) => { setCommentError(''); setDraft(value); }}`
-- 158 Local L363 `onPress={() => setEmojiPickerOpen((open) => !open)}`
-- 159 Exercised L372 `onPress={submit}`
-- 160 Local L393 `onPress={() => { setDraft((value) => '${value}${emoji}'); setEmojiPickerOpen(false); }}`
+- 147 Local L115 `onPress={back}`
+- 148 Exercised L119 `onPress={() => retry((x) => x + 1)}`
+- 149 Local L225 `onPress={back}`
+- 150 Local L235 `onPress={() => setOptionsOpen(true)}`
+- L246 `onSave={() => act('bookmark')}`
+- L247 `onClose={() => setOptionsOpen(false)}`
+- L248 `onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
+- 151 Local L260 `onPress={() => row.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: post.author.id } }) }`
+- 152 Local L279 `onPress={() => router.push({ pathname: '/post/image', params: { postId: post.id }, }) }`
+- 153 Exercised L298 `onPress={() => showLikes(true)}`
+- L312 `onReply={() => { setParent(comment.id); setDraft('@${comment.author.handle} '); inputRef.current?.focus(); }}`
+- L317 `onChange={(saved) => { if (saved) page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c))); else { if (parent === comment.id) { setParent(null); setDraft(''); } void page.refresh(); retry((v) => v + 1); } }}`
+- L332 `onToggle={() => toggleComment('/comments/' + comment.id + '/like', comment.liked, (liked) => page.setRows((old) => old.map((c) => (c.id === comment.id ? { ...c, liked } : c)), ), ).catch((e) => setError(e.message)) }`
+- 155 Exercised L355 `onPress={page.more}`
+- 156 Local L365 `onPress={() => { setParent(null); setDraft(''); }}`
+- 157 Local L380 `onChangeText={(value) => { setCommentError(''); setDraft(value); }}`
+- 158 Local L393 `onPress={() => setEmojiPickerOpen((open) => !open)}`
+- 159 Exercised L402 `onPress={submit}`
+- 160 Local L420 `onPress={() => { setDraft((value) => '${value}${emoji}'); setEmojiPickerOpen(false); }}`
 
 ## app/post/image.tsx
 
@@ -381,32 +394,32 @@ Row, View, Feather, Text, SafeAreaView, ScreenHeader, ScrollView, SettingsRow, L
 - 203 Exercised L338 `onPress={logout}`
 - 204 Local L343 `onPress={() => { setPassword(''); setLogoutOpen(false); }}`
 - 205 Local L358 `onRequestClose={() => setAppearanceOpen(false)}`
-- 206 Local L372 `onPress={() => { setAppearance(mode); setAppearanceOpen(false); }}`
-- 207 Local L386 `onPress={() => setAppearanceOpen(false)}`
+- 206 Local L374 `onPress={() => { setAppearance(mode); setAppearanceOpen(false); }}`
+- 207 Local L388 `onPress={() => setAppearanceOpen(false)}`
 
 ## app/stories/[id].tsx
 
 VideoView, Story, SafeAreaView, Pressable, Feather, Text, Loader, GestureDetector, View, StatusBar, TextStory, StoryVideo, Image, KeyboardAvoidingView, PlaybackProgress, Avatar, SendingPreview, GrowingTextInput, Ionicons
 
 - L72 `onFirstFrameRender={ready}`
-- 208 Local L259 `Gesture.Pan()`
-- 209 Local L276 `onPress={close}`
-- 210 Exercised L279 `onPress={reset}`
-- L287 `onAccessibilityEscape={close}`
-- L300 `onLoad={() => setReady(true)}`
-- L301 `onError={failed}`
-- 211 Local L336 `onPress={close}`
-- 212 Local L345 `onPress={() => setReplying(false)}`
-- 213 Exercised L351 `onPress={retreat}`
-- 214 Exercised L356 `onPress={advance}`
-- 215 Exercised L364 `onPress={reset}`
-- 216 Local L370 `onPress={() => setConfirm(false)}`
-- 217 Exercised L373 `onPress={() => act('delete')}`
-- 218 Local L389 `onPress={() => setConfirm(true)}`
-- 219 Local L403 `onChangeText={(value) => { setReplyError(''); setDraft(value); }}`
-- 221 Exercised L414 `onPress={submit}`
-- 222 Local L423 `onPress={() => setReplying(true)}`
-- 223 Exercised L437 `onPress={() => act('like')}`
+- 208 Local L261 `Gesture.Pan()`
+- 209 Local L278 `onPress={close}`
+- 210 Exercised L281 `onPress={reset}`
+- L289 `onAccessibilityEscape={close}`
+- L302 `onLoad={() => setReady(true)}`
+- L303 `onError={failed}`
+- 211 Local L338 `onPress={close}`
+- 212 Local L347 `onPress={() => setReplying(false)}`
+- 213 Exercised L353 `onPress={retreat}`
+- 214 Exercised L358 `onPress={advance}`
+- 215 Exercised L366 `onPress={reset}`
+- 216 Local L372 `onPress={() => setConfirm(false)}`
+- 217 Exercised L375 `onPress={() => act('delete')}`
+- 218 Local L391 `onPress={() => setConfirm(true)}`
+- 219 Local L405 `onChangeText={(value) => { setReplyError(''); setDraft(value); }}`
+- 221 Exercised L416 `onPress={submit}`
+- 222 Local L425 `onPress={() => setReplying(true)}`
+- 223 Exercised L439 `onPress={() => act('like')}`
 
 ## app/stories/create.tsx
 
@@ -431,24 +444,27 @@ SafeAreaView, ScreenHeader, ScrollView, Text
 
 ## app/user/[id].tsx
 
-SafeAreaView, Text, View, RowsSkeleton, GridSkeleton, Redirect, Pressable, Feather, ScrollView, Image, Avatar, Connections, Loader
+SafeAreaView, Text, View, RowsSkeleton, GridSkeleton, Redirect, Pressable, Feather, ScrollView, Image, Avatar, Connections, ViewBadge, Loader
 
-- 230 Local L95 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
-- 231 Exercised L100 `onPress={() => reload((x) => x + 1)}`
-- 232 Local L112 `href="/(tabs)/profile"`
-- 233 Local L142 `onPress={() => router.back()}`
-- 234 Local L149 `onPress={message}`
-- 235 Exercised L175 `onPress={() => (signed ? open('followers') : router.push('/(auth)/sign-in'))}`
-- 236 Exercised L183 `onPress={() => (signed ? open('following') : router.push('/(auth)/sign-in'))}`
-- 237 Exercised L203 `onPress={() => change()}`
-- 238 Local L210 `onPress={message}`
-- 239 Local L216 `onPress={() => { setMenu(!menu); ask(false); }}`
-- 240 Local L228 `onPress={() => router.push('/settings')}`
-- 241 Exercised L233 `onPress={() => (confirm ? change(true) : ask(true))}`
-- 242 Exercised L240 `onPress={reportUser}`
-- 243 Local L252 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
-- 244 Exercised L275 `onPress={feed.more}`
-- 245 Exercised L285 `onPress={feed.more}`
+- 230 Local L101 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
+- 231 Exercised L106 `onPress={() => reload((x) => x + 1)}`
+- 232 Local L118 `href="/(tabs)/profile"`
+- 233 Local L148 `onPress={() => router.back()}`
+- 234 Local L155 `onPress={message}`
+- 235 Exercised L181 `onPress={() => (signed ? open('followers') : router.push('/(auth)/sign-in'))}`
+- 236 Exercised L189 `onPress={() => (signed ? open('following') : router.push('/(auth)/sign-in'))}`
+- 237 Exercised L209 `onPress={() => change()}`
+- 238 Local L216 `onPress={message}`
+- 239 Local L222 `onPress={() => { setMenu(!menu); ask(false); }}`
+- 240 Local L234 `onPress={() => router.push('/settings')}`
+- 241 Exercised L239 `onPress={() => (confirm ? change(true) : ask(true))}`
+- 242 Exercised L246 `onPress={reportUser}`
+- L254 `onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}`
+- 330 Local L261 `onPress={() => router.push({ pathname: '/reels/[id]', params: { id: reel.id } })}`
+- 243 Local L286 `onPress={() => router.push({ pathname: '/post/[id]', params: { id: post.id } })}`
+- 244 Exercised L310 `onPress={feed.more}`
+- 245 Exercised L320 `onPress={feed.more}`
+- 331 Review L333 `onPress={reels.more}`
 
 ## components/Themed.tsx
 
@@ -547,11 +563,11 @@ View, Animated.View
 
 ## src/components/PostCaption.tsx
 
-CopyableText, Pressable, Text, Modal, SafeAreaView, View, Avatar, Feather, ScrollView, CopyNotice
+CopyableText, Pressable, Text, Modal, SafeAreaView, View, Avatar, LocationLine, Feather, ScrollView, CopyNotice
 
-- 271 Local L41 `onPress={() => setOpen(true)}`
-- 272 Local L46 `onRequestClose={close}`
-- 273 Local L61 `onPress={close}`
+- 271 Local L42 `onPress={() => setOpen(true)}`
+- 272 Local L47 `onRequestClose={close}`
+- 273 Local L63 `onPress={close}`
 
 ## src/components/PostOptions.tsx
 
@@ -593,10 +609,10 @@ Text
 
 ## src/components/navigation/LiquidTabBar.tsx
 
-View, Pressable, ReelsIcon, Feather, Animated.View, GlassView, BlurView, TabItem
+View, Feather, ActivityIndicator, Text, Animated.View, Pressable, CreateIcon, ReelsIcon, GlassView, BlurView, TabItem
 
-- 284 Local L104 `onPress={() => { showTabBar(); Haptics.selectionAsync(); navigateToTab(route.key); }}`
-- L221 `onLayout={(event) => slotWidth.set(event.nativeEvent.layout.width)}`
+- 284 Local L166 `onPress={() => { showTabBar(); Haptics.selectionAsync(); navigateToTab(route.key); }}`
+- L281 `onLayout={(event) => slotWidth.set(event.nativeEvent.layout.width)}`
 
 ## src/components/navigation/metrics.ts
 
@@ -623,64 +639,76 @@ Pressable
 
 ## src/components/reels/ReelPreview.tsx
 
-Pressable, Image, View, Feather, Text
+Pressable, Image, View, Feather, Text, LocationLine
 
-- 287 Local L21 `onPress={onPress}`
+- 287 Local L22 `onPress={onPress}`
 
 ## src/components/reels/ReelsScreen.tsx
 
-View, BlurTargetView, VideoView, Image, Animated.View, BlurView, ReelControls, Text, Loader, Pressable, Feather, SafeAreaView, Avatar, ScrollView, Ionicons, Action, RepostButton, PlaybackProgress, Connections, PostOptions, Modal, KeyboardAvoidingView, FlatList, RowsSkeleton, ManageComment, CommentHeart, SendingPreview, GrowingTextInput, ReelSlide, ReelSkeleton, Animated.FlatList
+View, BlurTargetView, VideoView, Image, Animated.View, BlurView, ReelControls, Text, Loader, Pressable, Feather, SafeAreaView, Avatar, LocationLine, Ionicons, Action, RepostButton, PlaybackProgress, Connections, PostOptions, Modal, CommentKeyboardView, FlatList, SendingPreview, RowsSkeleton, ManageComment, CommentHeart, GrowingTextInput, ReelSlide, ReelSkeleton, Animated.FlatList
 
-- L256 `onTap={togglePlayback}`
-- L257 `onDoubleTap={likeVideo}`
-- L258 `onHold={startHold}`
-- L259 `onRelease={endHold}`
-- 288 Local L276 `onPress={() => { paused.set(false); void player.replaceAsync(reel.videoUri).catch(() => { Alert.alert('Playback unavailable', 'Check your connection and try again.'); }); }}`
-- 289 Local L295 `onPress={onToggleMute}`
-- 290 Local L305 `onPress={() => (inTab ? router.push('/explore') : router.back())}`
-- 291 Local L318 `onPress={() => reel.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } }) }`
-- 292 Local L328 `onPress={() => reel.owned ? router.navigate('/(tabs)/profile') : router.push({ pathname: '/user/[id]', params: { id: reel.creator.id } }) }`
-- 293 Exercised L344 `onPress={onFollow}`
-- 294 Local L364 `onPress={toggleDescription}`
-- 295 Local L374 `onPress={toggleDescription}`
-- 296 Local L387 `onPress={toggleDescription}`
-- 297 Exercised L414 `onPress={onLike}`
-- 298 Exercised L423 `onPress={(e) => { e.stopPropagation(); showLikes(true); }}`
-- 299 Exercised L436 `onPress={() => setSheetOpen(true)}`
-- 300 Exercised L438 `onPress={() => act('repost')}`
-- 301 Local L443 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: reel.creator.id, reelId: reel.id }, }) }`
-- 302 Exercised L451 `onPress={() => act('share')}`
-- 303 Exercised L457 `onPress={onSave}`
-- 304 Local L463 `onPress={() => setOptionsOpen(true)}`
-- L500 `onSave={onSave}`
-- L502 `onClose={() => setOptionsOpen(false)}`
-- L503 `onRemove={onDismiss}`
-- 305 Local L509 `onRequestClose={() => setSheetOpen(false)}`
-- 306 Local L511 `onPress={() => setSheetOpen(false)}`
-- 307 Local L519 `onPress={() => setSheetOpen(false)}`
-- 308 Exercised L540 `onPress={page.more}`
-- L550 `onReply={() => { setReply(item); setDraft('@' + item.author.handle + ' '); commentInput.current?.focus(); }}`
-- L556 `onChange={(saved) => { if (saved) page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c))); else { if (reply?.id === item.id) { setReply(null); setDraft(''); } void page.refresh(); request<{ data: Reel }>('/reels/' + reel.id) .then((r) => update({ comments: r.data.comments })) .catch(() => update({ comments: Math.max(0, reel.comments - 1) })); } }}`
-- L571 `onToggle={() => heart(item)}`
-- 310 Local L577 `onPress={() => { setReply(null); setDraft(''); }}`
-- 311 Local L594 `onChangeText={(value) => { setCommentError(''); setDraft(value); }}`
-- 313 Exercised L614 `onPress={submit}`
-- 314 Exercised L652 `onPress={onPress}`
-- L727 `onToggleMute={() => setMuted((value) => !value)}`
-- L728 `onDismiss={() => { setRows((old) => old.filter((r) => r.id !== item.id)); setActiveIndex(Math.max(0, Math.min(index, reels.length - 2))); if (!inTab && reels.length <= 1) router.back(); }}`
-- 315 Exercised L762 `onPress={page.refresh}`
-- 316 Local L769 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
-- 317 Local L785 `onPress={() => (inTab ? router.navigate('/(tabs)') : router.back())}`
-- L796 `onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}`
-- L801 `onScroll={onScroll}`
-- L805 `onMomentumScrollEnd={(event) => setActiveIndex( Math.max( 0, Math.min(reels.length - 1, Math.round(event.nativeEvent.contentOffset.y / height)), ), ) }`
-- 318 Exercised L813 `onEndReached={() => { if (page.cursor && !page.loading && !page.error) void page.more(); }}`
-- 319 Exercised L818 `onPress={page.more}`
-- L837 `onViewableItemsChanged={onViewableItemsChanged}`
+- L263 `onTap={togglePlayback}`
+- L264 `onDoubleTap={likeVideo}`
+- L265 `onHold={startHold}`
+- L266 `onRelease={endHold}`
+- 288 Local L283 `onPress={() => { paused.set(false); void player.replaceAsync(reel.videoUri).catch(() => { Alert.alert('Playback unavailable', 'Check your connection and try again.'); }); }}`
+- 289 Local L302 `onPress={onToggleMute}`
+- 290 Local L312 `onPress={() => (inTab ? router.push('/explore') : router.back())}`
+- 291 Local L326 `onPress={openCreator}`
+- 293 Exercised L345 `onPress={onFollow}`
+- 294 Local L386 `onPress={() => setSheet('details')}`
+- 297 Exercised L415 `onPress={onLike}`
+- 298 Exercised L424 `onPress={(e) => { e.stopPropagation(); showLikes(true); }}`
+- 299 Exercised L437 `onPress={() => setSheet('comments')}`
+- 300 Exercised L439 `onPress={() => act('repost')}`
+- 301 Local L444 `onPress={() => router.push({ pathname: '/messages/[id]', params: { id: reel.creator.id, reelId: reel.id }, }) }`
+- 302 Exercised L452 `onPress={() => act('share')}`
+- 303 Exercised L458 `onPress={onSave}`
+- 304 Local L464 `onPress={() => setOptionsOpen(true)}`
+- L501 `onSave={onSave}`
+- L503 `onClose={() => setOptionsOpen(false)}`
+- L504 `onRemove={onDismiss}`
+- 305 Local L510 `onRequestClose={() => setSheet(null)}`
+- 306 Local L512 `onPress={() => setSheet(null)}`
+- 307 Local L519 `onPress={() => setSheet(null)}`
+- 338 Local L534 `onPress={openCreator}`
+- 308 Exercised L603 `onPress={page.more}`
+- L613 `onReply={() => { setReply(item); setDraft('@' + item.author.handle + ' '); commentInput.current?.focus(); }}`
+- L619 `onChange={(saved) => { if (saved) page.setRows((old) => old.map((c) => (c.id === saved.id ? saved : c))); else { if (reply?.id === item.id) { setReply(null); setDraft(''); } void page.refresh(); request<{ data: Reel }>('/reels/' + reel.id) .then((r) => update({ comments: r.data.comments })) .catch(() => update({ comments: Math.max(0, reel.comments - 1) })); } }}`
+- L634 `onToggle={() => heart(item)}`
+- 310 Local L640 `onPress={() => { setReply(null); setDraft(''); }}`
+- 311 Local L655 `onChangeText={(value) => { setCommentError(''); setDraft(value); }}`
+- 313 Exercised L675 `onPress={submit}`
+- 314 Exercised L713 `onPress={onPress}`
+- L788 `onToggleMute={() => setMuted((value) => !value)}`
+- L789 `onDismiss={() => { setRows((old) => old.filter((r) => r.id !== item.id)); setActiveIndex(Math.max(0, Math.min(index, reels.length - 2))); if (!inTab && reels.length <= 1) router.back(); }}`
+- 315 Exercised L823 `onPress={page.refresh}`
+- 316 Local L830 `onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}`
+- 317 Local L846 `onPress={() => (inTab ? router.navigate('/(tabs)') : router.back())}`
+- L857 `onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}`
+- L862 `onScroll={onScroll}`
+- L866 `onMomentumScrollEnd={(event) => setActiveIndex( Math.max( 0, Math.min(reels.length - 1, Math.round(event.nativeEvent.contentOffset.y / height)), ), ) }`
+- 318 Exercised L874 `onEndReached={() => { if (page.cursor && !page.loading && !page.error) void page.more(); }}`
+- 319 Exercised L879 `onPress={page.more}`
+- L898 `onViewableItemsChanged={onViewableItemsChanged}`
 
 ## src/components/sharePost.ts
 
 
+
+
+
+## src/components/ui/ChatActions.tsx
+
+Modal, View, Pressable, Text, Feather
+
+- 332 Local L23 `onRequestClose={close}`
+- 333 Local L25 `onPress={close}`
+- 334 Exercised L60 `onPress={() => { close(); action.run(); }}`
+
+## src/components/ui/CommentKeyboardView.tsx
+
+View, KeyboardAvoidingView
 
 
 
@@ -707,6 +735,12 @@ TextInput, View, Text
 ## src/components/ui/Loader.tsx
 
 View, Animated.View
+
+
+
+## src/components/ui/LocationLine.tsx
+
+View, Feather, Text
 
 
 
@@ -738,10 +772,10 @@ Animated.View, View, Pulse, Block, Byline
 
 ## src/components/ui/SocialNotice.tsx
 
-View, ActivityIndicator, Feather, Text, Pressable
+View, Pressable, Feather, Text
 
-- 322 Local L168 `onPress={open}`
-- 323 Local L191 `onPress={dismissNotice}`
+- 322 Local L114 `onPress={open}`
+- 323 Local L137 `onPress={dismissNotice}`
 
 ## src/components/ui/SwipePhoto.tsx
 
@@ -753,6 +787,12 @@ GestureDetector, View, Animated.View, Image
 - 327 Local L111 `Gesture.Simultaneous(pinch, pan, doubleTap)`
 - L124 `onAccessibilityEscape={onClose}`
 - L126 `onAccessibilityAction={onClose}`
+
+## src/components/ui/ViewBadge.tsx
+
+View, Feather, Text
+
+
 
 ## src/localization/captionDirection.ts
 
@@ -808,6 +848,12 @@ GestureDetector, View, Animated.View, Image
 
 
 
+## src/services/api/commentQueue.ts
+
+
+
+
+
 ## src/services/api/devices.native.ts
 
 
@@ -857,6 +903,12 @@ GestureDetector, View, Animated.View, Image
 
 
 ## src/services/api/presence.ts
+
+
+
+
+
+## src/services/api/reactions.ts
 
 
 

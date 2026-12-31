@@ -118,7 +118,7 @@ export default function SignInScreen() {
               />
               <View style={authStyles.divider} />
               <Text style={authStyles.foot}>
-                New to SILM?{' '}
+                New to Karaktar?{' '}
                 <Text onPress={() => router.push('/(auth)/sign-up')} style={authStyles.link}>
                   Create an account
                 </Text>

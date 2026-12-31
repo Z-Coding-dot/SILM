@@ -1,3 +1,7 @@
+import { LocationLine } from '../../src/components/ui/LocationLine';
+import { saveScreen, screenRevision } from '../../src/services/api/screenCache';
+import { useCommentQueue } from '../../src/services/api/commentQueue';
+import { follow, reactTo, toggleComment } from '../../src/services/api/reactions';
 import { ManageComment } from '../../src/components/ManageComment';
 import { SendingPreview } from '../../src/components/ui/SendingPreview';
 import { GrowingTextInput } from '../../src/components/ui/GrowingTextInput';
@@ -15,6 +19,8 @@ import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { router, useIsFocused } from 'expo-router';
 import {
+  Keyboard,
+  TextInput,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -77,16 +83,16 @@ function HomeBrand() {
   return (
     <View
       accessible
-      accessibilityLabel="SILM. A world at peace, people connected."
+      accessibilityLabel="Karaktar. A world at peace, people connected."
       style={styles.brandLockup}
     >
       <Image
-        source={require('../../assets/images/logo/Silm-transparent.png')}
+        source={require('../../assets/images/logo/Karaktar-transparent.png')}
         contentFit="contain"
         style={styles.brandMark}
       />
       <View style={styles.brandCopy}>
-        <Animated.Text style={[styles.brand, word]}>SILM</Animated.Text>
+        <Animated.Text style={[styles.brand, word]}>Karaktar</Animated.Text>
         <Animated.Text numberOfLines={1} adjustsFontSizeToFit style={[styles.slogan, tagline]}>
           A world at peace, people connected.
         </Animated.Text>
@@ -161,93 +167,86 @@ function Post({
 }: {
   row: PostRow;
   refresh: () => void;
-  update: (patch: Partial<PostRow>, author?: boolean) => void;
+  update: (
+    patch: Partial<PostRow> | ((current: PostRow) => Partial<PostRow>),
+    author?: boolean,
+  ) => void;
 }) {
   const post = toPost(row);
   const styles = useStyles();
   const colors = useColors();
   const avatar = useSocialStore((s) => s.avatarUri);
   const signed = useSocialStore((s) => s.isAuthenticated);
+  const incrementComments = () => update((current) => ({ comments: current.comments + 1 }));
   const path = '/posts/' + row.id;
   const { liked, saved, reposted, likes, comments: totalComments, reposts = 0, saves = 0 } = row;
   const following = row.relationship === 'following';
   const [commentEntries, setEntries] = useState<CommentRow[]>([]);
   const [error, setError] = useState('');
-  const [posting, setPosting] = useState('');
+  const { pending: posting, submit: enqueue } = useCommentQueue();
   const [commentError, setCommentError] = useState('');
-  const commentLock = useRef(false);
   const busy = useRef(false);
   const commentLoad = useRef<AbortController | null>(null);
   const [reply, setReply] = useState<CommentRow | null>(null);
   const commentInput = useRef<React.ComponentRef<typeof GrowingTextInput>>(null);
-  const pendingComment = useRef({ key: '', id: '' });
-  const run = async (fn: () => Promise<void>, fail = setError, preview = '') => {
+  const run = async (fn: () => Promise<void>, fail = setError) => {
     if (!signed) {
       router.push('/(auth)/sign-in');
       return;
     }
-    const guard = preview ? commentLock : busy;
+    const guard = busy;
     if (guard.current) return;
     guard.current = true;
-    if (preview) setPosting(preview);
     fail('');
     try {
       await fn();
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Please try again.');
     } finally {
-      if (preview) setPosting('');
       guard.current = false;
     }
   };
   const heart = useLikeHeart();
-  const change = (action: string, active: boolean) =>
-    run(async () => {
-      const { data } = await request<{ data: { active: boolean; count: number } }>(
-        path + '/' + action,
-        { method: active ? 'DELETE' : 'PUT' },
-      );
-      if (action === 'like') {
-        update({ liked: data.active, likes: data.count });
-        if (data.active) heart.show();
-      } else if (action === 'bookmark') update({ saved: data.active, saves: data.count });
-      else update({ reposted: data.active, reposts: data.count });
-    });
-  const onSave = () => change('bookmark', saved);
-  const like = () => change('like', liked);
-  const onFollow = () =>
-    run(async () => {
-      const { data } = await request<{ data: { state: PostRow['relationship'] } }>(
-        '/users/' + row.author.id + '/follow',
-        { method: row.relationship === 'none' ? 'PUT' : 'DELETE' },
-      );
-      update({ relationship: data.state }, true);
-    });
-  const open = () => router.push({ pathname: '/post/[id]', params: { id: row.id } });
+  const change = (action: string) =>
+    reactTo(path, action, row, update, heart.show).catch((e) => setError(e.message));
+  const onSave = () => change('bookmark');
+  const like = () => change('like');
+  const onFollow = () => {
+    if (!signed) return router.push('/(auth)/sign-in');
+    void follow('/users/' + row.author.id + '/follow', row.relationship, (relationship) =>
+      update({ relationship }, true),
+    ).catch((e) => setError(e.message));
+  };
+  const open = () => {
+    saveScreen(path, row, screenRevision());
+    router.push({ pathname: '/post-comments', params: { id: row.id } });
+  };
+
   const onComment = (body: string) =>
-    run(
-      async () => {
-        const key = JSON.stringify([body, reply?.id]);
-        if (key !== pendingComment.current.key) pendingComment.current = { key, id: randomUUID() };
-        const { data } = await request<{ data: CommentRow }>(path + '/comments', {
-          method: 'POST',
-          body: { body, parent_id: reply?.id, client_id: pendingComment.current.id },
-        });
-        pendingComment.current.key = '';
-        setReply(null);
+    enqueue(
+      path,
+      body,
+      reply?.id,
+      () => {
         setCommentDraft('');
-        commentLoad.current?.abort();
-        setEntries((old) => [data, ...old.filter((c) => c.id !== data.id)].slice(0, 3));
-        update({ comments: totalComments + 1 });
+        setReply(null);
         setCommentsOpen(true);
       },
+      (data) => {
+        commentLoad.current?.abort();
+        setEntries((old) => [data, ...old.filter((c) => c.id !== data.id)].slice(0, 3));
+        incrementComments();
+      },
+      () => {
+        setCommentDraft((old) => [body, old].filter(Boolean).join('\n'));
+      },
       setCommentError,
-      body,
     );
   const options = (action: string, value?: string) =>
     run(async () => {
       if (action === 'bookmark') {
-        await request(path + '/bookmark', { method: saved ? 'DELETE' : 'PUT' });
+        await reactTo(path, 'bookmark', row, update);
+        return;
       } else if (action === 'share') {
         await sharePost(post, () =>
           request<void>(path + '/shares', { method: 'POST', body: { client_id: randomUUID() } }),
@@ -315,9 +314,7 @@ function Post({
               </View>
             )}
           </View>
-          <Text style={styles.postMeta}>
-            {[post.place, post.time].filter(Boolean).join(' \u00b7 ')}
-          </Text>
+          <LocationLine place={post.place} time={post.time} />
         </View>
         {row.relationship === 'pending' ? (
           <Text onPress={onFollow} style={styles.followText}>
@@ -386,17 +383,13 @@ function Post({
             </View>
             <Text style={styles.actionCount}>{compact.format(likes)}</Text>
           </Pressable>
-          <Pressable
-            onPress={() => setCommentsOpen((open) => !open)}
-            accessibilityLabel="Comments"
-            style={styles.actionButton}
-          >
+          <Pressable onPress={open} accessibilityLabel="Comments" style={styles.actionButton}>
             <View style={styles.actionIcon}>
               <Feather name="message-circle" size={20} color={colors.ink} />
             </View>
-            <Text style={styles.actionCount}>{compact.format(totalComments)}</Text>
+            <Text style={styles.actionCount}>{compact.format(totalComments + posting.length)}</Text>
           </Pressable>
-          <RepostButton active={reposted} onPress={() => change('repost', reposted)}>
+          <RepostButton active={reposted} onPress={() => change('repost')}>
             <Text style={styles.actionCount}>{compact.format(reposts)}</Text>
           </RepostButton>
           <Pressable
@@ -427,7 +420,10 @@ function Post({
         </Pressable>
       </View>
       <Pressable onPress={open}>
-        <Text style={styles.commentLink}>{`View all ${totalComments} comments`}</Text>
+        <Text style={styles.actionCount}>{compact.format(row.views ?? 0)} views</Text>
+        <Text
+          style={styles.commentLink}
+        >{`View all ${totalComments + posting.length} comments`}</Text>
       </Pressable>
       {commentsOpen && (
         <View style={styles.inlineComments}>
@@ -459,14 +455,9 @@ function Post({
                 id={entry.id}
                 active={entry.liked}
                 onToggle={() =>
-                  run(async () => {
-                    await request('/comments/' + entry.id + '/like', {
-                      method: entry.liked ? 'DELETE' : 'PUT',
-                    });
-                    setEntries((old) =>
-                      old.map((c) => (c.id === entry.id ? { ...c, liked: !c.liked } : c)),
-                    );
-                  })
+                  toggleComment('/comments/' + entry.id + '/like', entry.liked, (liked) =>
+                    setEntries((old) => old.map((c) => (c.id === entry.id ? { ...c, liked } : c))),
+                  ).catch((e) => setError(e.message))
                 }
               />
             </View>
@@ -483,7 +474,9 @@ function Post({
           <Text style={{ color: colors.brandDeep, paddingVertical: 10 }}>Cancel reply</Text>
         </Pressable>
       )}
-      <SendingPreview body={posting} />
+      {posting.map((item) => (
+        <SendingPreview key={item.id} body={item.body} />
+      ))}
       <View style={styles.commentEntry}>
         <Avatar uri={avatar} size={28} />
         <GrowingTextInput
@@ -491,8 +484,7 @@ function Post({
           minHeight={32}
           maxHeight={112}
           maxLength={300}
-          editable={!posting}
-          value={posting ? '' : commentDraft}
+          value={commentDraft}
           onChangeText={(value) => {
             setCommentError('');
             setCommentDraft(value);
@@ -506,7 +498,7 @@ function Post({
         {commentDraft.trim() ? (
           <Pressable
             accessibilityRole="button"
-            disabled={!!posting}
+
             accessibilityLabel="Post comment"
             style={{ width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             onPress={() => {
@@ -556,6 +548,21 @@ export default function HomeScreen() {
   const colors = useColors();
   const styles = useStyles();
   const onFeedScroll = useTabBarScrollHandler();
+  const feedScroll = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || Platform.OS === 'web') return;
+    const listener = Keyboard.addListener('keyboardDidShow', () => {
+      const input = TextInput.State.currentlyFocusedInput();
+      if (input)
+        feedScroll.current?.scrollResponderScrollNativeHandleToKeyboard(
+          input,
+          tabBarHeight + 16,
+          true,
+        );
+    });
+    return () => listener.remove();
+  }, [focused]);
   const insets = useSafeAreaInsets();
   const headerMotion = useAnimatedStyle(() => ({
     transform: [{ translateY: -headerHeight * tabBarOffset.value }],
@@ -586,9 +593,9 @@ export default function HomeScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Animated.ScrollView
+          ref={feedScroll}
           onScroll={onFeedScroll}
           scrollEventThrottle={16}
-          automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
@@ -743,7 +750,7 @@ export default function HomeScreen() {
                 feed.setRows((old) =>
                   old.map((item) =>
                     (author ? item.author.id === row.author.id : item.id === row.id)
-                      ? { ...item, ...patch }
+                      ? { ...item, ...(typeof patch === 'function' ? patch(item) : patch) }
                       : item,
                   ),
                 )
@@ -848,11 +855,11 @@ const useStyles = createThemedStyles((colors) => ({
   },
   messageDot: {
     position: 'absolute',
-    width: 7,
-    height: 7,
-    right: 8,
-    top: 8,
-    borderRadius: 4,
+    width: 13,
+    height: 13,
+    right: 5,
+    top: 5,
+    borderRadius: 7,
     backgroundColor: colors.coral,
     borderWidth: 1.5,
     borderColor: colors.surface,
@@ -957,7 +964,6 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  postMeta: { color: colors.muted, fontSize: 10, marginTop: 2 },
   follow: {
     paddingHorizontal: 9,
     paddingVertical: 6,

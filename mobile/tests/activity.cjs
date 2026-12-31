@@ -2,8 +2,8 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const api = 'http://127.0.0.1:18118/api/v1';
 const origin = 'http://localhost:18117';
-const token = process.env.SILM_TEST_TOKEN;
-const viewer = process.env.SILM_VIEWER_TOKEN;
+const token = process.env.KARAKTAR_TEST_TOKEN;
+const viewer = process.env.KARAKTAR_VIEWER_TOKEN;
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome' });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

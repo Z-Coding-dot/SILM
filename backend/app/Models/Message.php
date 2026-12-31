@@ -20,6 +20,11 @@ class Message extends Model
         return $this->belongsToMany(Media::class, 'message_attachments');
     }
 
+    public function original(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

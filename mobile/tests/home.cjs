@@ -8,7 +8,7 @@ async function run() {
     const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).first();
     const label = (s) => page.getByLabel(s, { exact: true }).filter({ visible: true }).first();
     const api = 'http://127.0.0.1:18118/api/v1';
-    const token = process.env.SILM_TEST_TOKEN;
+    const token = process.env.KARAKTAR_TEST_TOKEN;
     const get = async (path) =>
       (
         await (
@@ -59,7 +59,7 @@ async function run() {
     for (const [body, dir, align] of [
       ['Bookmark 0', 'ltr', 'left'],
       ['🌿 ۱۴۰۵ سلام دنیا!', 'rtl', 'right'],
-      ['مرحبا بكم في SILM', 'rtl', 'right'],
+      ['مرحبا بكم في Karaktar', 'rtl', 'right'],
       ['Hello کابل', 'ltr', 'left'],
     ]) {
       assert.deepEqual(
@@ -81,7 +81,21 @@ async function run() {
     await text('Bookmark 20').waitFor({ timeout: 5000 });
     assert.equal(visits, 0);
     console.log('Bold caption, action order, tab reuse and pagination passed');
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      '**/posts/*/like',
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await label('Like post').click();
+    await label('Unlike post').waitFor({ timeout: 1500 });
+    release();
     await label('Unlike post').waitFor();
     await page.waitForFunction(
       () =>
@@ -109,9 +123,17 @@ async function run() {
     await text('Following').click();
     await text('Your circle is getting started').waitFor();
     await text('For you').click();
-    await text('Follow').click();
-    await text('Unfollow').click();
-    await text('Follow').click();
+    for (const [action, method] of [
+      ['Follow', 'PUT'],
+      ['Unfollow', 'DELETE'],
+      ['Follow', 'PUT'],
+    ]) {
+      const confirmed = page.waitForResponse(
+        (r) => r.url().endsWith('/follow') && r.request().method() === method,
+      );
+      await text(action).click();
+      assert.ok((await confirmed).ok());
+    }
     await text('Follow').waitFor({ state: 'hidden' });
     await text('Following').click();
     await label('Like post').waitFor();
@@ -122,15 +144,25 @@ async function run() {
       ['Bookmark post', 'Remove bookmark', 'saved'],
       ['Repost', 'Undo repost', 'reposted'],
     ]) {
+      const endpoint =
+        '/posts/' + first.id + '/' + { liked: 'like', saved: 'bookmark', reposted: 'repost' }[key];
+      const applied = page.waitForResponse(
+        (r) => r.url().endsWith(endpoint) && r.request().method() === 'PUT',
+      );
       await label(on).click();
       await label(off).waitFor();
-      assert.equal((await get('/posts/' + first.id))[key], true);
+      assert.ok((await applied).ok(), endpoint);
+      assert.equal((await get('/posts/' + first.id))[key], true, key);
+      const undone = page.waitForResponse(
+        (r) => r.url().endsWith(endpoint) && r.request().method() === 'DELETE',
+      );
       await label(off).click();
       await label(off).waitFor({ state: 'hidden' });
       await page.waitForFunction(
         () => document.querySelectorAll('[aria-label="Like post"]').length === 20,
       );
-      assert.equal((await get('/posts/' + first.id))[key], false);
+      assert.ok((await undone).ok(), endpoint);
+      assert.equal((await get('/posts/' + first.id))[key], false, key);
     }
     console.log('Follow, filters, like, save, repost and undo passed');
     await page.evaluate(() => {
@@ -148,30 +180,50 @@ async function run() {
     );
     await label('Share post').click();
     assert.ok((await shared).ok());
-    assert.ok((await page.evaluate(() => window.testShare)).includes('silm://post/' + first.id));
+    assert.ok((await page.evaluate(() => window.testShare)).includes('karaktar://post/' + first.id));
     await label('Comments').click();
+    await label('Close comments').waitFor();
+    await label('Comment').waitFor();
+    await text('Comments · 0').waitFor();
     await page.route(
       api + '/posts/' + first.id + '/comments',
       (r) => r.fulfill({ status: 422, json: { errors: { body: ['Check your comment.'] } } }),
       { times: 1 },
     );
-    await label('Write a comment').fill('Rejected comment');
-    await label('Post comment').click();
+    await label('Comment').fill('Rejected comment');
+    await label('Send comment').click();
     await text('Check your comment.').waitFor();
     assert.ok(
       (await text('Check your comment.').boundingBox()).y >
-        (await label('Write a comment').boundingBox()).y,
+        (await label('Comment').boundingBox()).y,
     );
-    await label('Write a comment').fill('QA home comment');
+    let releaseComment;
+    const heldComment = new Promise((resolve) => {
+      releaseComment = resolve;
+    });
+    await page.route(
+      '**/posts/*/comments',
+      async (r) => {
+        await heldComment;
+        await r.continue();
+      },
+      { times: 1 },
+    );
+    await label('Comment').fill('QA home comment');
     await text('Check your comment.').waitFor({ state: 'hidden' });
-    await label('Post comment').click();
+    await label('Send comment').click();
+    await label('Sending reply').waitFor({ timeout: 1500 });
+    assert.equal(await label('Comment').inputValue(), '');
+    releaseComment();
     await label('Sending reply').waitFor({ state: 'hidden' });
     await page
       .getByText(/QA home comment/)
       .first()
       .waitFor();
     assert.equal((await get('/posts/' + first.id + '/comments'))[0].body, 'QA home comment');
-    console.log('Comment persisted inline');
+    await label('Close comments').click();
+    await label('Comments').waitFor();
+    console.log('Post modal submission, validation and dismissal passed');
   } finally {
     await browser.close();
   }

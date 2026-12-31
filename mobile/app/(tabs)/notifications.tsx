@@ -31,9 +31,7 @@ const labels: Record<string, string> = {
   comment: 'commented on your',
   reply: 'replied to your comment',
   mention: 'mentioned you in a',
-  message: 'sent you a message',
   story_like: 'liked your story',
-  story_reply: 'replied to your story',
 };
 export default function NotificationsScreen() {
   const colors = useColors();
@@ -42,7 +40,8 @@ export default function NotificationsScreen() {
   const [error, setError] = useState('');
   const lock = useRef(false);
   const unreadCount = page.unread;
-  useLive('user', (event) => {
+  useLive('user', (event, data) => {
+    if (data.target_type === 'conversation') return;
     if (event === 'connected' || event === 'notification.created') void page.reconcile();
   });
   const run = async (fn: () => Promise<void>) => {
@@ -80,9 +79,6 @@ export default function NotificationsScreen() {
           break;
         case 'post':
           router.push({ pathname: '/post/[id]', params: { id } });
-          break;
-        case 'conversation':
-          router.push({ pathname: '/messages/[id]', params: { id: item.user.id, thread: id } });
           break;
         default:
           router.push({ pathname: '/user/[id]', params: { id: item.user.id } });

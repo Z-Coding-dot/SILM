@@ -7,7 +7,7 @@ async function run() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(45000);
   const text = (s) => page.getByText(s, { exact: true }).filter({ visible: true }).last();
-  const token = process.env.SILM_TEST_TOKEN;
+  const token = process.env.KARAKTAR_TEST_TOKEN;
   try {
     await page.addInitScript((t) => sessionStorage.setItem('silm.session.v1', t), token);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 150000 });
@@ -30,7 +30,7 @@ async function run() {
     await label('Username').fill('ab');
     await text('Save changes').click();
     await page.getByText(/Username must/).waitFor();
-    const username = 'e' + process.env.SILM_EXISTING_USER;
+    const username = 'e' + process.env.KARAKTAR_EXISTING_USER;
     await label('Username').fill(username);
     await label('Bio').fill('QA profile');
     const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } });

@@ -1,10 +1,19 @@
+import { usePublication } from '../../store/publication';
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { useTheme } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
-import { I18nManager, Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Text,
+  I18nManager,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useAnimatedStyle,
@@ -79,6 +88,59 @@ function ReelsIcon({ color }: { color: string }) {
     </View>
   );
 }
+function CreateIcon() {
+  const upload = usePublication((s) => s.reelUpload);
+  const reduced = useReducedMotion();
+  const percent = upload?.percent ?? 0;
+  const fill = useAnimatedStyle(() => ({
+    width: withTiming(percent + '%', { duration: reduced ? 0 : 180 }) as `${number}%`,
+  }));
+  if (!upload) return <Feather name="plus" size={22} color="#fff" />;
+  return (
+    <View
+      pointerEvents="none"
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={upload.label}
+      accessibilityValue={
+        upload.percent === null ? { text: upload.label } : { min: 0, max: 100, now: percent }
+      }
+      style={{ alignItems: 'center', gap: 3 }}
+    >
+      {upload.percent === null || percent === 100 ? (
+        <ActivityIndicator color="#fff" size="small" />
+      ) : (
+        <>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            style={{
+              color: '#fff',
+              fontSize: 11,
+              fontWeight: '700',
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {percent}%
+          </Text>
+          <View
+            style={{
+              width: 26,
+              height: 3,
+              borderRadius: 2,
+              overflow: 'hidden',
+              backgroundColor: 'rgba(255,255,255,0.3)',
+            }}
+          >
+            <Animated.View
+              style={[{ height: 3, borderRadius: 2, backgroundColor: '#fff' }, fill]}
+            />
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
 function TabItem({
   route,
   index,
@@ -109,14 +171,12 @@ function TabItem({
       style={styles.item}
     >
       <View style={[styles.iconPill, route.name === 'create' && styles.createPill]}>
-        {route.name === 'reels' ? (
+        {route.name === 'create' ? (
+          <CreateIcon />
+        ) : route.name === 'reels' ? (
           <ReelsIcon color={iconColor} />
         ) : (
-          <Feather
-            name={meta.icon}
-            size={route.name === 'create' ? 22 : 21}
-            color={route.name === 'create' ? '#FFFFFF' : iconColor}
-          />
+          <Feather name={meta.icon} size={21} color={iconColor} />
         )}
       </View>
     </Pressable>

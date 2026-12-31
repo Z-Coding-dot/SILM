@@ -57,6 +57,47 @@ class MessagingTest extends TestCase
         $lookup($b, false);
     }
 
+    public function test_reply_links_are_thread_scoped_and_detach_on_delete(): void
+    {
+        Event::fake([ThreadEvent::class]);
+        [$a, $b, $c] = User::factory()->count(3)->create()->map(fn ($u) => $u->refresh());
+        foreach ([$a, $b, $c] as $person) {
+            $person->settings()->create();
+        }
+        $this->loginAs($a);
+        $root = '/api/v1/conversations';
+        $path = $root.'/'.$this->postJson($root, ['peer_id' => $b->public_id])->json('data.id').'/messages';
+        $other = $root.'/'.$this->postJson($root, ['peer_id' => $c->public_id])->json('data.id').'/messages';
+        $original = $this->postJson($path, ['body' => 'Original', 'client_id' => Str::uuid()])->json('data.id');
+        $input = ['body' => 'Answer', 'client_id' => Str::uuid(), 'reply_to_id' => $original];
+        $this->postJson($other, $input)->assertNotFound();
+        $this->loginAs($b);
+        $reply = $this->postJson($path, $input)->assertCreated()->assertJsonPath('data.body', 'Answer')
+            ->assertJsonPath('data.reply_to.id', $original)->assertJsonPath('data.reply_to.mine', false)->json('data.id');
+        $this->loginAs($a);
+        $this->getJson($path)->assertJsonPath('data.0.reply_to.body', 'Original')->assertJsonPath('data.0.reply_to.mine', true);
+        $this->deleteJson($path.'/'.$original)->assertNoContent();
+        $this->getJson($path.'/'.$reply)->assertJsonPath('data.reply_to', null)->assertJsonPath('data.body', 'Answer');
+    }
+
+    public function test_only_sender_can_remove_a_message(): void
+    {
+        Event::fake([ThreadEvent::class]);
+        [$a, $b] = User::factory()->count(2)->create()->map(fn ($u) => $u->refresh());
+        $a->settings()->create();
+        $b->settings()->create();
+        $this->loginAs($a);
+        $id = $this->postJson('/api/v1/conversations', ['peer_id' => $b->public_id])->json('data.id');
+        $path = '/api/v1/conversations/'.$id.'/messages';
+        $message = $this->postJson($path, ['client_id' => Str::uuid(), 'body' => 'Quick note'])->assertCreated()->json('data.id');
+        $this->loginAs($b);
+        $this->deleteJson($path.'/'.$message)->assertNotFound();
+        $this->loginAs($a);
+        $this->deleteJson($path.'/'.$message)->assertNoContent();
+        $this->getJson($path)->assertJsonCount(0, 'data');
+        Event::assertDispatched(ThreadEvent::class, fn ($event) => $event->event === 'message.deleted');
+    }
+
     public function test_private_delivery_history_receipts_and_blocking(): void
     {
         Event::fake([ThreadEvent::class]);
@@ -85,6 +126,9 @@ class MessagingTest extends TestCase
         $this->postJson($path.'/messages', $body)->assertForbidden();
         $this->loginAs($b);
         $this->getJson($base)->assertOk()->assertJsonPath('data.0.unread', 2)->assertJsonPath('data.0.peer.id', $a->public_id);
+        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('unread', 0);
+        $this->putJson('/api/v1/notifications/read-all')->assertJsonPath('data.unread', 0);
+        $this->assertDatabaseHas('notifications', ['user_id' => $b->id, 'kind' => 'message', 'read_at' => null]);
         $this->getJson($base.'/unread')->assertJsonPath('data.unread', 2);
         $this->getJson($path.'/messages/'.$message)->assertJsonPath('data.body', 'hello');
         $this->putJson($path.'/read', ['message_id' => $photo])->assertNoContent();

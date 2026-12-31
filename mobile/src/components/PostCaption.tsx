@@ -1,3 +1,4 @@
+import { LocationLine } from './ui/LocationLine';
 import { CopyableText, CopyNotice } from './ui/CopyableText';
 import { captionDirection } from '../localization/captionDirection';
 import { Feather } from '@expo/vector-icons';
@@ -51,6 +52,7 @@ export function PostCaption({ post }: { post: FeedPost }) {
                 <Text numberOfLines={1} style={styles.name}>
                   {post.author.name}
                 </Text>
+                <LocationLine place={post.place} />
                 <Text numberOfLines={1} style={styles.handle}>
                   {post.author.handle}
                 </Text>

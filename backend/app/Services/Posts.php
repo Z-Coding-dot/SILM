@@ -90,9 +90,7 @@ class Posts
             $query->selectSub(DB::table($prefix.'_interests')->whereColumn($prefix.'_id', $prefix.'s.id')->where('user_id', $viewer->id)->select('value')->limit(1), 'viewer_interest');
             $query->selectSub(DB::table('reports')->whereColumn('target_id', $prefix.'s.id')->where('target_type', $prefix)->where('user_id', $viewer->id)->selectRaw('true')->limit(1), 'viewer_reported');
         }
-        if ($reels) {
-            $query->selectSub(DB::table('reel_views')->whereColumn('reel_id', 'reels.id')->selectRaw('count(*)'), 'views');
-        }
+        $query->selectSub(DB::table($prefix.'_views')->whereColumn($prefix.'_id', $prefix.'s.id')->selectRaw('count(*)'), 'views');
         foreach (['likes', 'bookmarks', 'reposts', 'shares', 'comments'] as $kind) {
             $rows = DB::table($prefix.'_'.$kind)->whereColumn($prefix.'_id', $prefix.'s.id');
             if ($kind === 'comments') {

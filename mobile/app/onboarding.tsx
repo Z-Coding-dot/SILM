@@ -36,11 +36,11 @@ export default function OnboardingScreen() {
           <View style={styles.heroOverlay} />
           <View style={styles.heroBrand}>
             <Image
-              source={require('../assets/images/logo/Silm-transparent.png')}
+              source={require('../assets/images/logo/Karaktar-transparent.png')}
               contentFit="contain"
               style={styles.logo}
             />
-            <Text style={styles.brand}>SILM</Text>
+            <Text style={styles.brand}>Karaktar</Text>
           </View>
           <View style={styles.heroCaption}>
             <Text style={styles.heroEyebrow}>A WORLD AT PEACE, PEOPLE CONNECTED.</Text>
@@ -91,7 +91,7 @@ export default function OnboardingScreen() {
             style={{ marginTop: 22 }}
           />
           <Pressable onPress={() => start(false)} style={styles.skip}>
-            <Text style={styles.skipText}>Explore SILM first</Text>
+            <Text style={styles.skipText}>Explore Karaktar first</Text>
             <Feather name="arrow-right" size={14} color={colors.brand} />
           </Pressable>
           <Text style={styles.languageNote}>English · More languages coming soon</Text>

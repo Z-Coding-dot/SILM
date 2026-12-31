@@ -146,7 +146,7 @@ async function run() {
       reject(new Error("Start PostgreSQL on port 5432 first.")),
     );
   });
-  console.log("SILM API " + api + " | Reverb 8080 | Expo 8082");
+  console.log("Karaktar API " + api + " | Reverb 8080 | Expo 8082");
   if (process.argv[2] === "check") return;
   process.on("SIGINT", () => stop());
   process.on("SIGTERM", () => stop());

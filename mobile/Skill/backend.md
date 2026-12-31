@@ -1,8 +1,8 @@
-# SILM — Complete Backend Development & Frontend Integration
+# Karaktar — Complete Backend Development & Frontend Integration
 
-You are responsible for implementing and integrating the complete production-ready backend for the existing SILM React Native application.
+You are responsible for implementing and integrating the complete production-ready backend for the existing Karaktar React Native application.
 
-This is not a new application. The frontend already exists and may have received additional features, screens, components, or interactions since its initial development. Your first responsibility is to inspect the current project and understand its actual structure before making architectural decisions.
+This is not a new application. The frontend already exists and may have received additional features, screens, components, or interactions since its initial development. Your first responsibility is to inspect the current project and understand its actual structure before making architectural decisions.00000000000000000000
 
 **The most important requirement: Do not miss a single existing frontend feature, screen, component, button, input, menu, action, or interaction that requires backend integration.**
 
@@ -287,7 +287,7 @@ Implement every social feature found during the audit.
 - Track views and engagement.
 - Support pagination and feed retrieval.
 
-**Important:** SILM Reels have a maximum duration of exactly 100 seconds.
+**Important:** Karaktar Reels have a maximum duration of exactly 100 seconds.
 
 Validate the duration on the backend. Do not trust the frontend's validation alone. Reject videos exceeding 100 seconds.
 
@@ -702,7 +702,7 @@ Do not silently skip features. If something cannot be implemented, explain exact
 
 # FINAL DEVELOPMENT RULES
 
-- Preserve the existing SILM visual design and user experience.
+- Preserve the existing Karaktar visual design and user experience.
 - Do not rebuild the frontend unnecessarily.
 - Do not remove existing functionality to make integration easier.
 - Do not introduce fake production data.

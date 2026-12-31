@@ -1,10 +1,12 @@
+import { ChatActions } from '../../src/components/ui/ChatActions';
+import { copy } from '../../src/components/ui/CopyableText';
 import { useOnlinePeers } from '../../src/services/api/presence';
 import { inboxTime } from '../../src/localization/time';
 import { Loader } from '../../src/components/ui/Loader';
 import { RowsSkeleton } from '../../src/components/ui/Skeleton';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   Alert,
   Platform,
@@ -33,6 +35,7 @@ type Thread = {
 export default function MessagesScreen() {
   const colors = useColors();
   const styles = useStyles();
+  const [selected, select] = useState<Thread | null>(null);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
   const [error, setError] = useState('');
@@ -43,9 +46,20 @@ export default function MessagesScreen() {
   const inbox = usePages<Thread>('/conversations?q=' + encodeURIComponent(term));
   const online = useOnlinePeers(inbox.rows.map((row) => row.peer.id));
   const { people, failed } = usePeople(query);
-  useLive('user', (event) => {
+  const connection = useLive('user', (event) => {
     if (event === 'connected' || event === 'notification.created') void inbox.reconcile();
   });
+  const current = useRef(inbox.reconcile);
+  useEffect(() => {
+    current.current = inbox.reconcile;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (connection === 'live') return;
+      const timer = setInterval(() => void current.current(), 5000);
+      return () => clearInterval(timer);
+    }, [connection]),
+  );
   function confirmArchive(id: string, name: string) {
     const title = 'Archive chat with ' + name + '?';
     if (Platform.OS === 'web') {
@@ -59,15 +73,45 @@ export default function MessagesScreen() {
   async function archive(id: string) {
     try {
       setError('');
-      await request('/conversations/' + id + '/archive', { method: 'PUT' });
       inbox.setRows((old) => old.filter((t) => t.id !== id));
+      await request('/conversations/' + id + '/archive', { method: 'PUT' });
       void inbox.reconcile();
     } catch {
+      void inbox.reconcile();
       setError('Could not archive. Try again.');
     }
   }
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      {selected && (
+        <ChatActions
+          title={selected.peer.name}
+          close={() => select(null)}
+          actions={[
+            {
+              label: 'Open chat',
+              icon: 'message-circle',
+              run: () =>
+                router.push({ pathname: '/messages/[id]', params: { id: selected.peer.id } }),
+            },
+            {
+              label: 'View profile',
+              icon: 'user',
+              run: () => router.push({ pathname: '/user/[id]', params: { id: selected.peer.id } }),
+            },
+            !!selected.last_body && {
+              label: 'Copy latest message',
+              icon: 'copy',
+              run: () => void copy(selected.last_body!),
+            },
+            {
+              label: 'Archive chat',
+              icon: 'archive',
+              run: () => confirmArchive(selected.id, selected.peer.name),
+            },
+          ]}
+        />
+      )}
       <ScreenHeader back title="Messages" subtitle="Good conversations, close by" />
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -138,8 +182,8 @@ export default function MessagesScreen() {
               onPress={() => router.push({ pathname: '/messages/[id]', params: { id: user.id } })}
               accessibilityRole="button"
               accessibilityLabel={'Open chat with ' + user.name}
-              accessibilityHint="Long press to archive"
-              onLongPress={() => confirmArchive(id, user.name)}
+              accessibilityHint="Long press for chat actions"
+              onLongPress={() => select({ id, peer: user, last_body, unread, updated_at })}
               style={styles.conversation}
             >
               <View>

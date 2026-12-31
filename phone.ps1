@@ -34,12 +34,12 @@ if ($Service -in 'all','backend') {
         if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is missing from PATH." }
     }
     php -r "exit(extension_loaded('gd') && function_exists('imagewebp') && extension_loaded('pdo_pgsql') ? 0 : 1);"
-    if ($LASTEXITCODE -ne 0) { throw 'Enable PHP GD with WebP and pdo_pgsql before starting SILM.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Enable PHP GD with WebP and pdo_pgsql before starting Karaktar.' }
     $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
     foreach ($port in 8001,8080) {
-        if ($listeners.Port -contains $port) { throw "Port $port is busy. Stop the old SILM server before restarting." }
+        if ($listeners.Port -contains $port) { throw "Port $port is busy. Stop the old Karaktar server before restarting." }
     }
-    if ($listeners.Port -notcontains 5432) { throw 'Start PostgreSQL on port 5432 before starting SILM.' }
+    if ($listeners.Port -notcontains 5432) { throw 'Start PostgreSQL on port 5432 before starting Karaktar.' }
     $services = @()
     try {
         foreach ($part in 'api','reverb','worker') {
@@ -54,7 +54,7 @@ if ($Service -in 'all','backend') {
             Receive-Job -Job $job -ErrorAction Continue
             if ($job.State -ne 'Running') { throw 'A backend service exited. Check PostgreSQL and ports 8001 and 8080.' }
         }
-        Write-Host "SILM API http://$($Address):8001 with Reverb and video worker. Ctrl+C stops this session."
+        Write-Host "Karaktar API http://$($Address):8001 with Reverb and video worker. Ctrl+C stops this session."
         if ($Service -eq 'all') { & $PSCommandPath expo -Address $Address }
         else {
             while ($true) {

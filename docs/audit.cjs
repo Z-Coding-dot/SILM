@@ -46,6 +46,13 @@ for (const ids of Object.values(scenarios))
   }
 const simulated = new Set([3, 4, 186, 187]);
 const callbacks = new Set([79]);
+// Keep reviewed IDs stable when inserting controls. The shared menu now dispatches Archive.
+const additions = new Map([[117,335],[119,328],[128,329],[130,336],[147,337],[237,330],[241,331],[301,338],[312,332],[313,333],[314,334]]);
+remote.delete(143);
+tested.delete(143);
+remote.add(334);
+tested.add(334);
+remote.add(331);
 const classes = [];
 const sites = [];
 let block = "";
@@ -100,7 +107,10 @@ for (const file of files) {
         interactive++;
         sites.push(file + " " + n.getText().replace(/\s+/g, " "));
         // Home reuses the old send-on-Enter slot. Reply is now shared across post and reel menus.
-        do { id++; } while ([37, 135, 138, 154, 161, 162, 163, 164, 166, 220, 309, 312].includes(id));
+        const previousId = id;
+        const added = additions.get(interactive - 1);
+        if (added) id = added;
+        else do { id++; } while ([37, 135, 138, 154, 161, 162, 163, 164, 166, 220, 292, 295, 296, 309, 312].includes(id));
         block = remote.has(id)
           ? tested.has(id)
             ? "Exercised"
@@ -123,6 +133,7 @@ for (const file of files) {
               .replace(/^onPress=\{\(\) => /, "")
               .slice(0, 30),
           );
+        if (added) id = previousId;
       }
     }
     ts.forEachChild(n, visit);
@@ -143,12 +154,12 @@ const signature = require("node:crypto")
   .digest("hex");
 if (
   signature !==
-  "5c6ba46993ef5b916ec533c15c1c5f3cac0b9bab6120f83a40d8b332f788d5a1"
+  "2f562a3504f869459eb8fb93302ebe208a27bd6c25230cc833967d17fcd861f3"
 )
   throw Error(
     "Review handler ordering and evidence before regenerating the appendix",
   );
-if (interactive !== 315)
+if (interactive !== 323)
   throw Error("Review control classifications for changed JSX");
 console.log({
   screens,

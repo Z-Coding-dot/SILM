@@ -87,8 +87,8 @@ export default function PrivacyScreen() {
           />
         </View>
         <Text style={styles.note}>
-          SILM uses your account details for registration and sign-in. Your privacy choices apply to
-          your account across devices.
+          Karaktar uses your account details for registration and sign-in. Your privacy choices
+          apply to your account across devices.
         </Text>
       </ScrollView>
     </SafeAreaView>
